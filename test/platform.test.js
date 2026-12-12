@@ -282,6 +282,118 @@ describe('GrovePiPlatform', () => {
     });
   });
 
+  describe('thermostat', () => {
+    const config = {
+      thermostats: [{
+        name: 'Chauffage', sensorType: 'dht11', sensorPort: 'D7', heaterPort: 'D4',
+        buttonPort: 'D2', ledOnPort: 'D5', ledOffPort: 'D6', target: 20, hysteresis: 0.5,
+      }],
+    };
+    const H = Characteristic.TargetHeatingCoolingState;
+    const C = Characteristic.CurrentHeatingCoolingState;
+
+    async function setup(temperature = 18) {
+      const bus = FakeI2c.withGrovePi();
+      bus.grovepi.dht.set(7, { temperature, humidity: 50 });
+      const ctx = await start(config, { bus });
+      platform = ctx.platform;
+      const service = byName(ctx.api.registered, 'Chauffage').getService(Service.Thermostat);
+      const get = (type) => service.getCharacteristic(type);
+      const leds = () => [bus.grovepi.outputs.get(5), bus.grovepi.outputs.get(6)];
+      return { ctx, fake: bus.grovepi, get, leds };
+    }
+
+    it('starts off, with the red LED on', async () => {
+      const { fake, get, leds } = await setup();
+      assert.equal(get(H).value, H.OFF);
+      assert.equal(get(Characteristic.CurrentTemperature).value, 18);
+      assert.equal(get(Characteristic.CurrentRelativeHumidity).value, 50);
+      assert.equal(fake.outputs.get(4), 0, 'relay off');
+      assert.deepEqual(leds(), [0, 1]);
+    });
+
+    it('heats when switched on from HomeKit and the room is cold', async () => {
+      const { fake, get, leds } = await setup(18);
+      await get(H).handleSetRequest(H.HEAT);
+      assert.equal(fake.outputs.get(4), 1, 'relay on');
+      assert.equal(get(C).value, C.HEAT);
+      assert.deepEqual(leds(), [1, 0]);
+    });
+
+    it('regulates around the target with hysteresis', async () => {
+      const { ctx, fake, get } = await setup(19.6);
+      await get(H).handleSetRequest(H.HEAT);
+      assert.equal(fake.outputs.get(4), 0, '19.6 is within the hysteresis: no heating yet');
+      const read = async (t) => {
+        fake.dht.set(7, { temperature: t, humidity: 50 });
+        await ctx.platform.controller.poll({ force: true });
+        await new Promise(setImmediate);
+      };
+      await read(19.4);
+      assert.equal(fake.outputs.get(4), 1);
+      await read(20.4);
+      assert.equal(fake.outputs.get(4), 1, 'keeps heating up to target + hysteresis');
+      await read(20.6);
+      assert.equal(fake.outputs.get(4), 0);
+      assert.equal(get(C).value, C.OFF);
+      await get(Characteristic.TargetTemperature).handleSetRequest(22);
+      assert.equal(fake.outputs.get(4), 1, 'a higher target starts heating');
+    });
+
+    it('toggles on and off with the button', async () => {
+      const { ctx, fake, get, leds } = await setup(18);
+      const tick = () => new Promise((r) => setTimeout(r, 25));
+      fake.inputs.set(2, 1);
+      await ctx.platform.controller.poll({ force: true });
+      await tick();
+      await ctx.platform.controller.poll({ force: true });
+      await new Promise(setImmediate);
+      assert.equal(get(H).value, H.HEAT);
+      assert.equal(fake.outputs.get(4), 1);
+      assert.deepEqual(leds(), [1, 0]);
+      fake.inputs.set(2, 0);
+      await ctx.platform.controller.poll({ force: true });
+      await tick();
+      await ctx.platform.controller.poll({ force: true });
+      fake.inputs.set(2, 1);
+      await ctx.platform.controller.poll({ force: true });
+      await tick();
+      await ctx.platform.controller.poll({ force: true });
+      await new Promise(setImmediate);
+      assert.equal(get(H).value, H.OFF);
+      assert.equal(fake.outputs.get(4), 0);
+      assert.deepEqual(leds(), [0, 1]);
+    });
+
+    it('stops heating when the sensor stops answering', async () => {
+      const { ctx, fake, get } = await setup(18);
+      await get(H).handleSetRequest(H.HEAT);
+      assert.equal(fake.outputs.get(4), 1);
+      fake.dht.delete(7);
+      for (let i = 0; i < 3; i++) {
+        await ctx.platform.controller.poll({ force: true });
+      }
+      await new Promise(setImmediate);
+      assert.equal(fake.outputs.get(4), 0);
+      assert.match(ctx.log.lines.join('\n'), /heating stopped for safety/);
+    });
+
+    it('remembers its mode and target across a restart', async () => {
+      const first = await setup(18);
+      await first.get(H).handleSetRequest(H.HEAT);
+      await first.get(Characteristic.TargetTemperature).handleSetRequest(21.5);
+      await first.ctx.platform.shutdown();
+      const bus = FakeI2c.withGrovePi();
+      bus.grovepi.dht.set(7, { temperature: 18, humidity: 50 });
+      const ctx = await start(config, { bus, cached: first.ctx.api.registered });
+      platform = ctx.platform;
+      const service = ctx.api.updated[0].getService(Service.Thermostat);
+      assert.equal(service.getCharacteristic(H).value, H.HEAT);
+      assert.equal(service.getCharacteristic(Characteristic.TargetTemperature).value, 21.5);
+      assert.equal(bus.grovepi.outputs.get(4), 1);
+    });
+  });
+
   describe('LCD', () => {
     /** Wait until everything queued for the LCD has been written. */
     const lcdIdle = (ctx) => ctx.platform.display.lcd.queue.run(() => {});

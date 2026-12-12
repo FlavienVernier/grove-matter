@@ -12,6 +12,9 @@ export const TEXTS = Object.freeze({
     long: 'Appui long',
     unknown: '?',
     noAccessory: 'Aucun accessoire',
+    heating: 'Chauffe',
+    idle: 'Attente',
+    stopped: 'Arrêt',
   }),
   en: Object.freeze({
     on: 'On',
@@ -25,5 +28,8 @@ export const TEXTS = Object.freeze({
     long: 'Long press',
     unknown: '?',
     noAccessory: 'No accessory',
+    heating: 'Heating',
+    idle: 'Idle',
+    stopped: 'Off',
   }),
 });

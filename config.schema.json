@@ -18,9 +18,24 @@
         "type": "string",
         "default": "grovepi+",
         "oneOf": [
-          { "title": "GrovePi+", "enum": ["grovepi+"] },
-          { "title": "GrovePi Zero", "enum": ["grovepi0"] },
-          { "title": "GrovePi (first version)", "enum": ["grovepi"] }
+          {
+            "title": "GrovePi+",
+            "enum": [
+              "grovepi+"
+            ]
+          },
+          {
+            "title": "GrovePi Zero",
+            "enum": [
+              "grovepi0"
+            ]
+          },
+          {
+            "title": "GrovePi (first version)",
+            "enum": [
+              "grovepi"
+            ]
+          }
         ]
       },
       "outputs": {
@@ -29,23 +44,63 @@
         "items": {
           "type": "object",
           "properties": {
-            "name": { "title": "Name", "type": "string", "required": true },
+            "name": {
+              "title": "Name",
+              "type": "string",
+              "required": true
+            },
             "port": {
               "title": "Port",
               "type": "string",
               "required": true,
-              "enum": ["D2", "D3", "D4", "D5", "D6", "D7", "D8", "A0", "A1", "A2"]
+              "enum": [
+                "D2",
+                "D3",
+                "D4",
+                "D5",
+                "D6",
+                "D7",
+                "D8",
+                "A0",
+                "A1",
+                "A2"
+              ]
             },
             "type": {
               "title": "Shown in Home as",
               "type": "string",
               "default": "switch",
               "oneOf": [
-                { "title": "Switch (relay, buzzer…)", "enum": ["switch"] },
-                { "title": "Outlet", "enum": ["outlet"] },
-                { "title": "Light (on/off)", "enum": ["lightbulb"] },
-                { "title": "Dimmable light (PWM: D3, D5, D6)", "enum": ["dimmer"] },
-                { "title": "Fan", "enum": ["fan"] }
+                {
+                  "title": "Switch (relay, buzzer…)",
+                  "enum": [
+                    "switch"
+                  ]
+                },
+                {
+                  "title": "Outlet",
+                  "enum": [
+                    "outlet"
+                  ]
+                },
+                {
+                  "title": "Light (on/off)",
+                  "enum": [
+                    "lightbulb"
+                  ]
+                },
+                {
+                  "title": "Dimmable light (PWM: D3, D5, D6)",
+                  "enum": [
+                    "dimmer"
+                  ]
+                },
+                {
+                  "title": "Fan",
+                  "enum": [
+                    "fan"
+                  ]
+                }
               ]
             },
             "autoOff": {
@@ -64,23 +119,63 @@
         "items": {
           "type": "object",
           "properties": {
-            "name": { "title": "Name", "type": "string", "required": true },
+            "name": {
+              "title": "Name",
+              "type": "string",
+              "required": true
+            },
             "port": {
               "title": "Port",
               "type": "string",
               "required": true,
-              "enum": ["D2", "D3", "D4", "D5", "D6", "D7", "D8", "A0", "A1", "A2"]
+              "enum": [
+                "D2",
+                "D3",
+                "D4",
+                "D5",
+                "D6",
+                "D7",
+                "D8",
+                "A0",
+                "A1",
+                "A2"
+              ]
             },
             "type": {
               "title": "Shown in Home as",
               "type": "string",
               "default": "contact",
               "oneOf": [
-                { "title": "Contact sensor (door, window)", "enum": ["contact"] },
-                { "title": "Motion sensor", "enum": ["motion"] },
-                { "title": "Occupancy sensor", "enum": ["occupancy"] },
-                { "title": "Leak sensor", "enum": ["leak"] },
-                { "title": "Button (single, double, long press)", "enum": ["button"] }
+                {
+                  "title": "Contact sensor (door, window)",
+                  "enum": [
+                    "contact"
+                  ]
+                },
+                {
+                  "title": "Motion sensor",
+                  "enum": [
+                    "motion"
+                  ]
+                },
+                {
+                  "title": "Occupancy sensor",
+                  "enum": [
+                    "occupancy"
+                  ]
+                },
+                {
+                  "title": "Leak sensor",
+                  "enum": [
+                    "leak"
+                  ]
+                },
+                {
+                  "title": "Button (single, double, long press)",
+                  "enum": [
+                    "button"
+                  ]
+                }
               ]
             },
             "source": {
@@ -88,9 +183,24 @@
               "type": "string",
               "description": "Default: digital on D ports, analog on A ports.",
               "oneOf": [
-                { "title": "Digital (button, PIR, touch, magnetic switch, tilt…)", "enum": ["digital"] },
-                { "title": "Analog with threshold (sound, light, water, moisture, rotary…)", "enum": ["analog"] },
-                { "title": "Ultrasonic ranger (closer than the threshold)", "enum": ["ultrasonic"] }
+                {
+                  "title": "Digital (button, PIR, touch, magnetic switch, tilt…)",
+                  "enum": [
+                    "digital"
+                  ]
+                },
+                {
+                  "title": "Analog with threshold (sound, light, water, moisture, rotary…)",
+                  "enum": [
+                    "analog"
+                  ]
+                },
+                {
+                  "title": "Ultrasonic ranger (closer than the threshold)",
+                  "enum": [
+                    "ultrasonic"
+                  ]
+                }
               ]
             },
             "invert": {
@@ -105,7 +215,9 @@
               "minimum": 0,
               "maximum": 1023,
               "description": "Analog: 0 to 1023 (default 512). Ultrasonic: distance in cm (default 50).",
-              "condition": { "functionBody": "return ['analog', 'ultrasonic'].includes(model.inputs[arrayIndices].source) || (!model.inputs[arrayIndices].source && String(model.inputs[arrayIndices].port || '').startsWith('A'));" }
+              "condition": {
+                "functionBody": "return ['analog', 'ultrasonic'].includes(model.inputs[arrayIndices].source) || (!model.inputs[arrayIndices].source && String(model.inputs[arrayIndices].port || '').startsWith('A'));"
+              }
             },
             "hysteresis": {
               "title": "Hysteresis",
@@ -113,7 +225,9 @@
               "minimum": 0,
               "maximum": 1023,
               "description": "Margin before going back to inactive (default 20 analog, 5 cm ultrasonic).",
-              "condition": { "functionBody": "return ['analog', 'ultrasonic'].includes(model.inputs[arrayIndices].source) || (!model.inputs[arrayIndices].source && String(model.inputs[arrayIndices].port || '').startsWith('A'));" }
+              "condition": {
+                "functionBody": "return ['analog', 'ultrasonic'].includes(model.inputs[arrayIndices].source) || (!model.inputs[arrayIndices].source && String(model.inputs[arrayIndices].port || '').startsWith('A'));"
+              }
             },
             "debounce": {
               "title": "Debounce (ms)",
@@ -131,24 +245,69 @@
         "items": {
           "type": "object",
           "properties": {
-            "name": { "title": "Name", "type": "string", "required": true },
+            "name": {
+              "title": "Name",
+              "type": "string",
+              "required": true
+            },
             "port": {
               "title": "Port",
               "type": "string",
               "required": true,
-              "enum": ["D2", "D3", "D4", "D5", "D6", "D7", "D8", "A0", "A1", "A2"]
+              "enum": [
+                "D2",
+                "D3",
+                "D4",
+                "D5",
+                "D6",
+                "D7",
+                "D8",
+                "A0",
+                "A1",
+                "A2"
+              ]
             },
             "type": {
               "title": "Sensor",
               "type": "string",
               "default": "dht11",
               "oneOf": [
-                { "title": "Temperature & humidity DHT11 (blue)", "enum": ["dht11"] },
-                { "title": "Temperature & humidity pro DHT22 / AM2302 (white)", "enum": ["dht22"] },
-                { "title": "Temperature & humidity DHT21", "enum": ["dht21"] },
-                { "title": "Temperature & humidity AM2301", "enum": ["am2301"] },
-                { "title": "Temperature sensor (analog, A port)", "enum": ["temperature"] },
-                { "title": "Light sensor (analog, A port)", "enum": ["light"] }
+                {
+                  "title": "Temperature & humidity DHT11 (blue)",
+                  "enum": [
+                    "dht11"
+                  ]
+                },
+                {
+                  "title": "Temperature & humidity pro DHT22 / AM2302 (white)",
+                  "enum": [
+                    "dht22"
+                  ]
+                },
+                {
+                  "title": "Temperature & humidity DHT21",
+                  "enum": [
+                    "dht21"
+                  ]
+                },
+                {
+                  "title": "Temperature & humidity AM2301",
+                  "enum": [
+                    "am2301"
+                  ]
+                },
+                {
+                  "title": "Temperature sensor (analog, A port)",
+                  "enum": [
+                    "temperature"
+                  ]
+                },
+                {
+                  "title": "Light sensor (analog, A port)",
+                  "enum": [
+                    "light"
+                  ]
+                }
               ]
             },
             "interval": {
@@ -165,7 +324,9 @@
               "maximum": 100000,
               "default": 1000,
               "description": "The Grove light sensor is not calibrated: its reading (0–1023) is scaled to 0–this value.",
-              "condition": { "functionBody": "return model.sensors[arrayIndices].type === 'light';" }
+              "condition": {
+                "functionBody": "return model.sensors[arrayIndices].type === 'light';"
+              }
             },
             "bValue": {
               "title": "Thermistor B value",
@@ -174,7 +335,181 @@
               "maximum": 10000,
               "default": 4250,
               "description": "4250 for the Temperature Sensor v1.1/v1.2, 3975 for v1.0.",
-              "condition": { "functionBody": "return model.sensors[arrayIndices].type === 'temperature';" }
+              "condition": {
+                "functionBody": "return model.sensors[arrayIndices].type === 'temperature';"
+              }
+            }
+          }
+        }
+      },
+      "thermostats": {
+        "title": "Thermostats",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string",
+              "required": true
+            },
+            "sensorType": {
+              "title": "Temperature sensor",
+              "type": "string",
+              "default": "dht11",
+              "oneOf": [
+                {
+                  "title": "DHT11 (blue)",
+                  "enum": [
+                    "dht11"
+                  ]
+                },
+                {
+                  "title": "DHT22 / AM2302 (white)",
+                  "enum": [
+                    "dht22"
+                  ]
+                },
+                {
+                  "title": "DHT21",
+                  "enum": [
+                    "dht21"
+                  ]
+                },
+                {
+                  "title": "AM2301",
+                  "enum": [
+                    "am2301"
+                  ]
+                },
+                {
+                  "title": "Temperature sensor (analog, A port)",
+                  "enum": [
+                    "temperature"
+                  ]
+                }
+              ]
+            },
+            "sensorPort": {
+              "title": "Sensor port",
+              "type": "string",
+              "required": true,
+              "enum": [
+                "D2",
+                "D3",
+                "D4",
+                "D5",
+                "D6",
+                "D7",
+                "D8",
+                "A0",
+                "A1",
+                "A2"
+              ]
+            },
+            "heaterPort": {
+              "title": "Relay port (heating)",
+              "type": "string",
+              "required": true,
+              "enum": [
+                "D2",
+                "D3",
+                "D4",
+                "D5",
+                "D6",
+                "D7",
+                "D8",
+                "A0",
+                "A1",
+                "A2"
+              ]
+            },
+            "buttonPort": {
+              "title": "On/off button port",
+              "type": "string",
+              "enum": [
+                "D2",
+                "D3",
+                "D4",
+                "D5",
+                "D6",
+                "D7",
+                "D8",
+                "A0",
+                "A1",
+                "A2"
+              ],
+              "description": "Optional: each press switches the thermostat on or off."
+            },
+            "ledOnPort": {
+              "title": "LED lit when on",
+              "type": "string",
+              "enum": [
+                "D2",
+                "D3",
+                "D4",
+                "D5",
+                "D6",
+                "D7",
+                "D8",
+                "A0",
+                "A1",
+                "A2"
+              ],
+              "description": "Optional, e.g. a green LED."
+            },
+            "ledOffPort": {
+              "title": "LED lit when off",
+              "type": "string",
+              "enum": [
+                "D2",
+                "D3",
+                "D4",
+                "D5",
+                "D6",
+                "D7",
+                "D8",
+                "A0",
+                "A1",
+                "A2"
+              ],
+              "description": "Optional, e.g. a red LED."
+            },
+            "target": {
+              "title": "Initial target (°C)",
+              "type": "number",
+              "default": 20,
+              "minimum": -20,
+              "maximum": 60
+            },
+            "hysteresis": {
+              "title": "Hysteresis (°C)",
+              "type": "number",
+              "default": 0.5,
+              "minimum": 0,
+              "maximum": 5,
+              "description": "Heats below target − hysteresis, stops above target + hysteresis."
+            },
+            "minTemperature": {
+              "title": "Minimum target (°C)",
+              "type": "number",
+              "default": 10,
+              "minimum": -20,
+              "maximum": 50
+            },
+            "maxTemperature": {
+              "title": "Maximum target (°C)",
+              "type": "number",
+              "default": 30,
+              "minimum": -10,
+              "maximum": 60
+            },
+            "interval": {
+              "title": "Read temperature every (seconds)",
+              "type": "number",
+              "minimum": 1,
+              "maximum": 3600,
+              "description": "Default 30 s for a DHT (3 s minimum), 5 s for the analog sensor."
             }
           }
         }
@@ -192,7 +527,9 @@
             "title": "Name of the backlight in Home",
             "type": "string",
             "default": "Écran",
-            "condition": { "functionBody": "return model.lcd && model.lcd.enabled === true;" }
+            "condition": {
+              "functionBody": "return model.lcd && model.lcd.enabled === true;"
+            }
           },
           "rotate": {
             "title": "Next page every (seconds)",
@@ -201,23 +538,39 @@
             "minimum": 0,
             "maximum": 3600,
             "description": "The screen shows the state of each accessory in turn. 0: only show the last change.",
-            "condition": { "functionBody": "return model.lcd && model.lcd.enabled === true;" }
+            "condition": {
+              "functionBody": "return model.lcd && model.lcd.enabled === true;"
+            }
           },
           "language": {
             "title": "Language of the states",
             "type": "string",
             "default": "fr",
             "oneOf": [
-              { "title": "Français", "enum": ["fr"] },
-              { "title": "English", "enum": ["en"] }
+              {
+                "title": "Français",
+                "enum": [
+                  "fr"
+                ]
+              },
+              {
+                "title": "English",
+                "enum": [
+                  "en"
+                ]
+              }
             ],
-            "condition": { "functionBody": "return model.lcd && model.lcd.enabled === true;" }
+            "condition": {
+              "functionBody": "return model.lcd && model.lcd.enabled === true;"
+            }
           },
           "title": {
             "title": "Title when nothing else is configured",
             "type": "string",
             "default": "GrovePi",
-            "condition": { "functionBody": "return model.lcd && model.lcd.enabled === true;" }
+            "condition": {
+              "functionBody": "return model.lcd && model.lcd.enabled === true;"
+            }
           }
         }
       },
@@ -257,7 +610,12 @@
         {
           "type": "flex",
           "flex-flow": "row wrap",
-          "items": ["outputs[].name", "outputs[].port", "outputs[].type", "outputs[].autoOff"]
+          "items": [
+            "outputs[].name",
+            "outputs[].port",
+            "outputs[].type",
+            "outputs[].autoOff"
+          ]
         }
       ]
     },
@@ -270,7 +628,16 @@
         {
           "type": "flex",
           "flex-flow": "row wrap",
-          "items": ["inputs[].name", "inputs[].port", "inputs[].type", "inputs[].source", "inputs[].invert", "inputs[].threshold", "inputs[].hysteresis", "inputs[].debounce"]
+          "items": [
+            "inputs[].name",
+            "inputs[].port",
+            "inputs[].type",
+            "inputs[].source",
+            "inputs[].invert",
+            "inputs[].threshold",
+            "inputs[].hysteresis",
+            "inputs[].debounce"
+          ]
         }
       ]
     },
@@ -283,7 +650,46 @@
         {
           "type": "flex",
           "flex-flow": "row wrap",
-          "items": ["sensors[].name", "sensors[].port", "sensors[].type", "sensors[].interval", "sensors[].maxLux", "sensors[].bValue"]
+          "items": [
+            "sensors[].name",
+            "sensors[].port",
+            "sensors[].type",
+            "sensors[].interval",
+            "sensors[].maxLux",
+            "sensors[].bValue"
+          ]
+        }
+      ]
+    },
+    {
+      "key": "thermostats",
+      "type": "array",
+      "orderable": false,
+      "buttonText": "Add thermostat",
+      "items": [
+        {
+          "type": "flex",
+          "flex-flow": "row wrap",
+          "items": [
+            "thermostats[].name",
+            "thermostats[].sensorType",
+            "thermostats[].sensorPort",
+            "thermostats[].heaterPort",
+            "thermostats[].buttonPort",
+            "thermostats[].ledOnPort",
+            "thermostats[].ledOffPort"
+          ]
+        },
+        {
+          "type": "flex",
+          "flex-flow": "row wrap",
+          "items": [
+            "thermostats[].target",
+            "thermostats[].hysteresis",
+            "thermostats[].minTemperature",
+            "thermostats[].maxTemperature",
+            "thermostats[].interval"
+          ]
         }
       ]
     },
@@ -291,13 +697,23 @@
       "type": "fieldset",
       "title": "Grove LCD RGB Backlight",
       "expandable": true,
-      "items": ["lcd.enabled", "lcd.name", "lcd.rotate", "lcd.language", "lcd.title"]
+      "items": [
+        "lcd.enabled",
+        "lcd.name",
+        "lcd.rotate",
+        "lcd.language",
+        "lcd.title"
+      ]
     },
     {
       "type": "fieldset",
       "title": "Advanced",
       "expandable": true,
-      "items": ["pollInterval", "analogInterval", "i2cBus"]
+      "items": [
+        "pollInterval",
+        "analogInterval",
+        "i2cBus"
+      ]
     }
   ]
 }

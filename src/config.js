@@ -6,6 +6,7 @@ export const INPUT_TYPES = Object.freeze(['contact', 'motion', 'occupancy', 'lea
 export const INPUT_SOURCES = Object.freeze(['digital', 'analog', 'ultrasonic']);
 export const SENSOR_TYPES = Object.freeze([...Object.keys(DHT_TYPES), 'temperature', 'light']);
 export const LANGUAGES = Object.freeze(['fr', 'en']);
+export const THERMOSTAT_SENSORS = Object.freeze([...Object.keys(DHT_TYPES), 'temperature']);
 
 export const DEFAULTS = Object.freeze({
   model: 'grovepi+',
@@ -21,6 +22,10 @@ export const DEFAULTS = Object.freeze({
   thermistorB: 4250,
   maxLux: 1000,
   lcdRotate: 5,
+  thermostatHysteresis: 0.5,
+  thermostatMin: 10,
+  thermostatMax: 30,
+  thermostatTarget: 20,
 });
 
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
@@ -172,6 +177,86 @@ function normalizeSensor(raw, index, ctx) {
   return entry;
 }
 
+/**
+ * A thermostat owns several ports: its temperature sensor, the relay that
+ * heats, and optionally an on/off button and two LEDs showing on/off.
+ */
+function normalizeThermostat(raw, index, ctx) {
+  const { model, used, problems } = ctx;
+  const label = `Thermostat #${index + 1}${raw?.name ? ` "${raw.name}"` : ''}`;
+  if (typeof raw !== 'object' || raw === null) {
+    problems.push(`${label}: ignored, not an object.`);
+    return null;
+  }
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  if (!name) {
+    problems.push(`${label}: ignored, "name" is missing.`);
+    return null;
+  }
+  const sensorType = isEmpty(raw.sensorType) ? 'dht11' : String(raw.sensorType).toLowerCase();
+  if (!THERMOSTAT_SENSORS.includes(sensorType)) {
+    problems.push(`${label}: ignored, "sensorType" must be one of ${THERMOSTAT_SENSORS.join(', ')}.`);
+    return null;
+  }
+  const roles = [
+    ['sensorPort', true],
+    ['heaterPort', true],
+    ['buttonPort', false],
+    ['ledOnPort', false],
+    ['ledOffPort', false],
+  ];
+  const ports = {};
+  const mine = new Set();
+  for (const [field, required] of roles) {
+    if (isEmpty(raw[field])) {
+      if (required) {
+        problems.push(`${label}: ignored, "${field}" is missing.`);
+        return null;
+      }
+      continue;
+    }
+    const port = normalizePort(raw[field]);
+    if (!model.digital.includes(port)) {
+      problems.push(`${label}: ignored, "${field}" must be one of ${model.digital.join(', ')} on a ${model.label}.`);
+      return null;
+    }
+    if (used.has(port) || mine.has(port)) {
+      problems.push(`${label}: ignored, port ${port} is already used${used.has(port) ? ` by "${used.get(port)}"` : ''}.`);
+      return null;
+    }
+    mine.add(port);
+    ports[field.replace(/Port$/, '')] = port;
+  }
+  if (sensorType === 'temperature' && !model.analog.includes(ports.sensor)) {
+    problems.push(`${label}: ignored, an analog temperature sensor needs an analog port (${model.analog.join(', ')}).`);
+    return null;
+  }
+  const isDht = sensorType in DHT_TYPES;
+  const minTemperature = numberOr(raw.minTemperature, DEFAULTS.thermostatMin, -20, 50, `${label} minTemperature`, problems);
+  let maxTemperature = numberOr(raw.maxTemperature, DEFAULTS.thermostatMax, -10, 60, `${label} maxTemperature`, problems);
+  if (maxTemperature <= minTemperature) {
+    problems.push(`${label}: "maxTemperature" must be above "minTemperature", using ${minTemperature + 10}.`);
+    maxTemperature = minTemperature + 10;
+  }
+  const entry = {
+    name,
+    port: ports.heater,
+    ports,
+    sensorType,
+    interval: numberOr(raw.interval, isDht ? DEFAULTS.sensorInterval : 5, isDht ? 3 : 1, 3600, `${label} interval`, problems),
+    hysteresis: numberOr(raw.hysteresis, DEFAULTS.thermostatHysteresis, 0, 5, `${label} hysteresis`, problems),
+    minTemperature,
+    maxTemperature,
+    bValue: intOr(raw.bValue, DEFAULTS.thermistorB, 1000, 10_000, `${label} bValue`, problems),
+  };
+  entry.target = Math.min(maxTemperature, Math.max(minTemperature,
+    numberOr(raw.target, DEFAULTS.thermostatTarget, -20, 60, `${label} target`, problems)));
+  for (const port of mine) {
+    used.set(port, name);
+  }
+  return entry;
+}
+
 function normalizeLcd(raw, problems) {
   if (typeof raw !== 'object' || raw === null || raw.enabled !== true) {
     return null;
@@ -223,6 +308,7 @@ export function normalizeConfig(raw = {}) {
   const outputs = collect(raw.outputs, normalizeOutput);
   const inputs = collect(raw.inputs, normalizeInput);
   const sensors = collect(raw.sensors, normalizeSensor);
+  const thermostats = collect(raw.thermostats, normalizeThermostat);
 
   return {
     config: {
@@ -234,6 +320,7 @@ export function normalizeConfig(raw = {}) {
       outputs,
       inputs,
       sensors,
+      thermostats,
       lcd: normalizeLcd(raw.lcd, problems),
     },
     problems,

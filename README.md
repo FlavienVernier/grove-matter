@@ -19,6 +19,7 @@ les piloter depuis l'app Maison d'Apple. Le Raspberry Pi sert de pont (*bridge*)
 | Température et humidité DHT11 (bleu) / DHT22 (blanc, *pro*) | Thermomètre + hygromètre | `sensors` |
 | Capteur de température analogique | Thermomètre | `sensors` (`temperature`) |
 | Capteur de lumière | Capteur de luminosité (lux approximatifs) | `sensors` (`light`) |
+| Capteur de température + relais (+ bouton, + LED) | Thermostat de chauffage | `thermostats` |
 | **LCD RGB Backlight** (port I²C) | Lampe de couleur pour le rétroéclairage ; l'écran affiche l'état des autres accessoires | `lcd` |
 
 L'écran LCD n'a pas d'équivalent dans HomeKit. Son rétroéclairage apparaît comme une lampe de
@@ -178,6 +179,57 @@ Un bouton (`button`) envoie un appui simple, double (deux appuis en moins de 0,4
 | `maxLux` | `1000` | `light` : le capteur n'est pas étalonné, sa valeur 0–1023 est ramenée à 0–`maxLux` lux |
 | `bValue` | `4250` | `temperature` : coefficient B de la thermistance (3975 pour le capteur v1.0) |
 
+### Thermostats (`thermostats`)
+
+Un thermostat regroupe plusieurs modules : un capteur de température, le relais qui commande le
+chauffage, et en option un bouton marche/arrêt et deux LED qui montrent s'il est en marche ou
+à l'arrêt. Dans l'app Maison, c'est un thermostat avec deux modes, *Arrêt* et *Chauffage*, et une
+température de consigne. On peut aussi l'utiliser avec Siri (« règle le chauffage sur 21 degrés »).
+
+Exemple avec une GrovePi+, un DHT11, le relais, un bouton, une LED verte et une LED rouge :
+
+```json
+{
+  "platform": "GrovePi",
+  "name": "GrovePi",
+  "model": "grovepi+",
+  "thermostats": [
+    {
+      "name": "Chauffage",
+      "sensorType": "dht11",
+      "sensorPort": "D7",
+      "heaterPort": "D4",
+      "buttonPort": "D2",
+      "ledOnPort": "D5",
+      "ledOffPort": "D6",
+      "target": 20
+    }
+  ],
+  "lcd": { "enabled": true, "name": "Écran" }
+}
+```
+
+| Champ | Défaut | Description |
+|---|---|---|
+| `name` | | Nom dans l'app Maison (obligatoire) |
+| `sensorType` | `dht11` | `dht11`, `dht22`, `dht21`, `am2301` ou `temperature` (analogique, port A) |
+| `sensorPort` | | Port du capteur (obligatoire) |
+| `heaterPort` | | Port du relais (obligatoire) |
+| `buttonPort` | | Bouton : chaque appui met en marche ou arrête le thermostat |
+| `ledOnPort` | | LED allumée quand le thermostat est en marche (verte par exemple) |
+| `ledOffPort` | | LED allumée quand il est à l'arrêt (rouge par exemple) |
+| `target` | `20` | Consigne au premier démarrage, ensuite c'est celle réglée dans Maison qui est gardée |
+| `hysteresis` | `0.5` | Chauffe sous consigne − 0,5 °C, s'arrête au-dessus de consigne + 0,5 °C |
+| `minTemperature` / `maxTemperature` | `10` / `30` | Plage de consigne proposée dans Maison |
+| `interval` | `30` s (DHT), `5` s sinon | Intervalle de lecture de la température |
+
+Le relais ne chauffe que si le thermostat est en marche **et** que la température est trop
+basse. Si le capteur ne répond plus (3 lectures ratées de suite), le relais est coupé par
+sécurité. Le mode et la consigne sont conservés au redémarrage de Homebridge.
+
+Les ports d'un thermostat lui sont réservés : il ne faut pas les déclarer aussi dans
+`outputs`, `inputs` ou `sensors`.
+
 ### Écran LCD RGB Backlight (`lcd`)
 
 | Champ | Défaut | Description |
@@ -231,6 +283,7 @@ Le code est organisé ainsi :
 - `src/lcd.js` : écran LCD RGB Backlight (texte en 0x3E, rétroéclairage en 0x62 ou 0x30)
 - `src/grovepi-controller.js` : lecture périodique des entrées et capteurs, seuils, anti-rebond
 - `src/outputs.js` : sorties numériques et PWM
+- `src/accessories/thermostat-accessory.js` : régulation du thermostat
 - `src/platform.js` et `src/accessories/` : intégration Homebridge / HomeKit
 
 ## Licence

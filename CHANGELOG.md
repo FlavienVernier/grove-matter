@@ -11,6 +11,8 @@ désormais `homebridge-grovepi` ; la plateforme s'appelle `GrovePi`.
 - Sorties : interrupteur, prise, lampe, ventilateur, lampe variable (PWM) ; auto-off.
 - Entrées numériques, analogiques avec seuil et hystérésis, télémètre à ultrasons.
 - Capteurs : DHT11/DHT22 (température et humidité), température analogique, lumière.
+- Thermostat de chauffage : capteur de température + relais, bouton marche/arrêt et LED
+  d'état en option, coupure de sécurité si le capteur ne répond plus.
 - Écran LCD RGB Backlight (v1 à v5) : rétroéclairage piloté comme une lampe de couleur,
   affichage de l'état des accessoires.
 - Repris de la version PiFace : plateforme Homebridge 2, interface de configuration,

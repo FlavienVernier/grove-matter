@@ -2,6 +2,7 @@ import { InputAccessory } from './accessories/input-accessory.js';
 import { LcdAccessory } from './accessories/lcd-accessory.js';
 import { OutputAccessory } from './accessories/output-accessory.js';
 import { SensorAccessory } from './accessories/sensor-accessory.js';
+import { ThermostatAccessory } from './accessories/thermostat-accessory.js';
 import { normalizeConfig } from './config.js';
 import { GrovePi } from './grovepi.js';
 import { GrovePiController, thresholdMap } from './grovepi-controller.js';
@@ -86,11 +87,12 @@ export class GrovePiPlatform {
   }
 
   async setup() {
-    const { outputs, inputs, sensors, lcd } = this.config;
+    const { outputs, inputs, sensors, thermostats, lcd } = this.config;
     const entries = [
       ...outputs.map((entry) => ({ ...entry, kind: 'output' })),
       ...inputs.map((entry) => ({ ...entry, kind: 'input' })),
       ...sensors.map((entry) => ({ ...entry, kind: 'sensor' })),
+      ...thermostats.map((entry) => ({ ...entry, kind: 'thermostat' })),
     ];
     const wanted = new Set(entries.map((e) => this.uuidFor(e.kind, e.port)));
     if (lcd) {
@@ -106,7 +108,7 @@ export class GrovePiPlatform {
     }
 
     if (entries.length === 0 && !lcd) {
-      this.log.warn('Nothing configured: add outputs, inputs, sensors or the LCD.');
+      this.log.warn('Nothing configured: add outputs, inputs, sensors, thermostats or the LCD.');
       return;
     }
 
@@ -199,6 +201,9 @@ export class GrovePiPlatform {
             });
           }
           later.push(handler);
+        } else if (entry.kind === 'thermostat') {
+          handler = await this.#setupThermostat(grovepi, controller, accessory, entry, id);
+          later.push(handler);
         } else {
           handler = new SensorAccessory(this, accessory, entry, () => controller.get(id));
           controller.add(id, { label: entry.name, interval: entry.interval * 1000, ...this.#sensorReader(grovepi, entry) });
@@ -220,13 +225,83 @@ export class GrovePiPlatform {
     }
 
     await controller.init();
-    later.forEach((handler) => handler.init());
+    for (const handler of later) {
+      await (handler instanceof ThermostatAccessory ? handler.init(controller.get(`${handler.id}:temperature`)) : handler.init());
+    }
 
     const byId = new Map(this.handlers.map((h) => [h.id, h]));
-    controller.on('change', (id, value) => byId.get(id)?.onChange(value));
+    controller.on('change', (id, value) => {
+      const [kind, port, part] = id.split(':');
+      const handler = byId.get(`${kind}:${port}`);
+      if (part === 'temperature') {
+        handler?.onReading(value);
+      } else if (part === 'button') {
+        if (value === true) {
+          handler?.toggle();
+        }
+      } else {
+        handler?.onChange(value);
+      }
+    });
 
-    const counts = ['output', 'input', 'sensor'].map((kind) => this.handlers.filter((h) => h.id?.startsWith(kind)).length);
-    this.log.info(`GrovePi: ${counts[0]} output(s), ${counts[1]} input(s), ${counts[2]} sensor(s).`);
+    const counts = ['output', 'input', 'sensor', 'thermostat'].map((kind) => this.handlers.filter((h) => h.id?.startsWith(kind)).length);
+    this.log.info(`GrovePi: ${counts[0]} output(s), ${counts[1]} input(s), ${counts[2]} sensor(s), ${counts[3]} thermostat(s).`);
+  }
+
+  async #setupThermostat(grovepi, controller, accessory, entry, id) {
+    const { ports } = entry;
+    const heater = digitalPin(ports.heater);
+    await grovepi.pinMode(heater, 'output');
+    const leds = [ports.ledOn, ports.ledOff].map((port) => (port ? digitalPin(port) : null));
+    for (const pin of leds) {
+      if (pin !== null) {
+        await grovepi.pinMode(pin, 'output');
+      }
+    }
+    const handler = new ThermostatAccessory(this, accessory, entry, {
+      setHeater: (on) => grovepi.digitalWrite(heater, on),
+      setLeds: async (on) => {
+        if (leds[0] !== null) {
+          await grovepi.digitalWrite(leds[0], on);
+        }
+        if (leds[1] !== null) {
+          await grovepi.digitalWrite(leds[1], !on);
+        }
+      },
+    });
+
+    // After 3 failed readings in a row the temperature becomes unknown and the
+    // thermostat stops heating, instead of trusting an old value.
+    const { read } = this.#sensorReader(grovepi, { ...entry, type: entry.sensorType, port: ports.sensor });
+    let failures = 0;
+    controller.add(`${id}:temperature`, {
+      label: `${entry.name} (temperature)`,
+      interval: entry.interval * 1000,
+      read: async () => {
+        try {
+          const value = await read();
+          failures = 0;
+          return typeof value === 'number' ? { temperature: value } : value;
+        } catch (error) {
+          if (++failures >= 3) {
+            return null;
+          }
+          throw error;
+        }
+      },
+    });
+
+    if (ports.button) {
+      const button = digitalPin(ports.button);
+      await grovepi.pinMode(button, 'input');
+      controller.add(`${id}:button`, {
+        label: `${entry.name} (button)`,
+        read: () => grovepi.digitalRead(button),
+        debounce: 20,
+        initial: false,
+      });
+    }
+    return handler;
   }
 
   #sensorReader(grovepi, entry) {
