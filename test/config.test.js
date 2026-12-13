@@ -102,6 +102,7 @@ describe('normalizeConfig', () => {
         { name: 'Same port twice', sensorPort: 'A1', heaterPort: 'A1' },
         { name: 'No heater', sensorPort: 'A2' },
         { name: 'Digital thermistor', sensorPort: 'D3', sensorType: 'temperature', heaterPort: 'A2' },
+        { name: 'Bad mode', sensorPort: 'D3', heaterPort: 'A2', heaterMode: 'toggle' },
       ],
     });
     assert.deepEqual(config.thermostats.map((t) => t.name), ['Heating']);
@@ -109,8 +110,10 @@ describe('normalizeConfig', () => {
     assert.deepEqual(t.ports, { sensor: 'D7', heater: 'D4', button: 'D2', ledOn: 'D5', ledOff: 'D6' });
     assert.equal(t.target, 30, 'target clamped to maxTemperature');
     assert.equal(t.sensorType, 'dht11');
+    assert.equal(t.heaterMode, 'onoff');
+    assert.equal(t.pulse, 1);
     const text = problems.join('\n');
-    for (const pattern of [/already used by "Lamp"/, /port A1 is already used\./, /"heaterPort" is missing/, /needs an analog port/]) {
+    for (const pattern of [/already used by "Lamp"/, /port A1 is already used\./, /"heaterPort" is missing/, /needs an analog port/, /"heaterMode" must be one of onoff, push/]) {
       assert.match(text, pattern);
     }
   });

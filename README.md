@@ -215,6 +215,8 @@ Exemple avec une GrovePi+, un DHT11, le relais, un bouton, une LED verte et une 
 | `sensorType` | `dht11` | `dht11`, `dht22`, `dht21`, `am2301` ou `temperature` (analogique, port A) |
 | `sensorPort` | | Port du capteur (obligatoire) |
 | `heaterPort` | | Port du relais (obligatoire) |
+| `heaterMode` | `onoff` | `onoff` : le relais reste fermé tant qu'il faut chauffer. `push` : le relais appuie sur le bouton marche/arrêt du chauffage |
+| `pulse` | `1` | Mode `push` : durée de l'appui en secondes (0,1 à 60) |
 | `buttonPort` | | Bouton : chaque appui met en marche ou arrête le thermostat |
 | `ledOnPort` | | LED allumée quand le thermostat est en marche (verte par exemple) |
 | `ledOffPort` | | LED allumée quand il est à l'arrêt (rouge par exemple) |
@@ -226,6 +228,24 @@ Exemple avec une GrovePi+, un DHT11, le relais, un bouton, une LED verte et une 
 Le relais ne chauffe que si le thermostat est en marche **et** que la température est trop
 basse. Si le capteur ne répond plus (3 lectures ratées de suite), le relais est coupé par
 sécurité. Le mode et la consigne sont conservés au redémarrage de Homebridge.
+
+#### Chauffage commandé par un bouton poussoir (`"heaterMode": "push"`)
+
+Quand le relais est câblé sur le bouton marche/arrêt du chauffage, chaque changement (démarrer
+ou arrêter de chauffer) se fait par un appui de `pulse` secondes : le relais se ferme puis se
+rouvre. Le plugin ne peut pas lire l'état du chauffage. Il retient donc l'état qu'il suppose
+(allumé ou éteint), y compris après un redémarrage de Homebridge, et n'appuie que quand il faut
+le changer.
+
+Si quelqu'un appuie sur le bouton du chauffage à la main, ou si un appui est raté, l'état
+supposé ne correspond plus à la réalité. Pour corriger, un interrupteur « *nom* resynchro »
+apparaît dans l'app Maison avec le thermostat : l'activer inverse l'état supposé sans appuyer
+sur le bouton, puis le thermostat régule à nouveau (et appuie si le chauffage doit changer).
+L'interrupteur se remet tout seul sur arrêt au bout d'une seconde.
+
+Exemple : le thermostat croit le chauffage allumé, mais il est éteint. On active « Chauffage
+resynchro » : le plugin le considère éteint ; s'il fait trop froid, il appuie une fois et le
+chauffage se rallume.
 
 Les ports d'un thermostat lui sont réservés : il ne faut pas les déclarer aussi dans
 `outputs`, `inputs` ou `sensors`.

@@ -260,6 +260,14 @@ export class GrovePiPlatform {
     }
     const handler = new ThermostatAccessory(this, accessory, entry, {
       setHeater: (on) => grovepi.digitalWrite(heater, on),
+      pulse: async () => {
+        await grovepi.digitalWrite(heater, true);
+        try {
+          await GrovePiPlatform.sleep(entry.pulse * 1000);
+        } finally {
+          await grovepi.digitalWrite(heater, false);
+        }
+      },
       setLeds: async (on) => {
         if (leds[0] !== null) {
           await grovepi.digitalWrite(leds[0], on);

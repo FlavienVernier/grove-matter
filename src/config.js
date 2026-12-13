@@ -6,6 +6,7 @@ export const INPUT_TYPES = Object.freeze(['contact', 'motion', 'occupancy', 'lea
 export const INPUT_SOURCES = Object.freeze(['digital', 'analog', 'ultrasonic']);
 export const SENSOR_TYPES = Object.freeze([...Object.keys(DHT_TYPES), 'temperature', 'light']);
 export const LANGUAGES = Object.freeze(['fr', 'en']);
+export const HEATER_MODES = Object.freeze(['onoff', 'push']);
 export const THERMOSTAT_SENSORS = Object.freeze([...Object.keys(DHT_TYPES), 'temperature']);
 
 export const DEFAULTS = Object.freeze({
@@ -26,6 +27,7 @@ export const DEFAULTS = Object.freeze({
   thermostatMin: 10,
   thermostatMax: 30,
   thermostatTarget: 20,
+  pulse: 1,
 });
 
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
@@ -231,6 +233,11 @@ function normalizeThermostat(raw, index, ctx) {
     problems.push(`${label}: ignored, an analog temperature sensor needs an analog port (${model.analog.join(', ')}).`);
     return null;
   }
+  const heaterMode = isEmpty(raw.heaterMode) ? 'onoff' : String(raw.heaterMode).toLowerCase();
+  if (!HEATER_MODES.includes(heaterMode)) {
+    problems.push(`${label}: ignored, "heaterMode" must be one of ${HEATER_MODES.join(', ')}.`);
+    return null;
+  }
   const isDht = sensorType in DHT_TYPES;
   const minTemperature = numberOr(raw.minTemperature, DEFAULTS.thermostatMin, -20, 50, `${label} minTemperature`, problems);
   let maxTemperature = numberOr(raw.maxTemperature, DEFAULTS.thermostatMax, -10, 60, `${label} maxTemperature`, problems);
@@ -243,6 +250,8 @@ function normalizeThermostat(raw, index, ctx) {
     port: ports.heater,
     ports,
     sensorType,
+    heaterMode,
+    pulse: numberOr(raw.pulse, DEFAULTS.pulse, 0.1, 60, `${label} pulse`, problems),
     interval: numberOr(raw.interval, isDht ? DEFAULTS.sensorInterval : 5, isDht ? 3 : 1, 3600, `${label} interval`, problems),
     hysteresis: numberOr(raw.hysteresis, DEFAULTS.thermostatHysteresis, 0, 5, `${label} hysteresis`, problems),
     minTemperature,

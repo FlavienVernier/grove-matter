@@ -424,6 +424,35 @@
                 "A2"
               ]
             },
+            "heaterMode": {
+              "title": "Relay mode",
+              "type": "string",
+              "default": "onoff",
+              "oneOf": [
+                {
+                  "title": "On/off: the relay stays closed while heating",
+                  "enum": [
+                    "onoff"
+                  ]
+                },
+                {
+                  "title": "Push button: the relay presses the heater's on/off button",
+                  "enum": [
+                    "push"
+                  ]
+                }
+              ]
+            },
+            "pulse": {
+              "title": "Press duration (seconds)",
+              "type": "number",
+              "default": 1,
+              "minimum": 0.1,
+              "maximum": 60,
+              "condition": {
+                "functionBody": "return model.thermostats[arrayIndices].heaterMode === 'push';"
+              }
+            },
             "buttonPort": {
               "title": "On/off button port",
               "type": "string",
@@ -675,6 +704,8 @@
             "thermostats[].sensorType",
             "thermostats[].sensorPort",
             "thermostats[].heaterPort",
+            "thermostats[].heaterMode",
+            "thermostats[].pulse",
             "thermostats[].buttonPort",
             "thermostats[].ledOnPort",
             "thermostats[].ledOffPort"

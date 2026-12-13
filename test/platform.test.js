@@ -22,6 +22,10 @@ class FakePlatformAccessory {
     return this._associatedHAPAccessory.getService(type);
   }
 
+  getServiceById(type, subtype) {
+    return this._associatedHAPAccessory.getServiceById(type, subtype);
+  }
+
   addService(...args) {
     return this._associatedHAPAccessory.addService(...args);
   }
@@ -391,6 +395,87 @@ describe('GrovePiPlatform', () => {
       assert.equal(service.getCharacteristic(H).value, H.HEAT);
       assert.equal(service.getCharacteristic(Characteristic.TargetTemperature).value, 21.5);
       assert.equal(bus.grovepi.outputs.get(4), 1);
+    });
+  });
+
+  describe('thermostat with a push-button heater', () => {
+    const config = {
+      thermostats: [{
+        name: 'Chauffage', sensorPort: 'D7', heaterPort: 'D4', heaterMode: 'push', pulse: 2, target: 20,
+      }],
+    };
+    const H = Characteristic.TargetHeatingCoolingState;
+    const C = Characteristic.CurrentHeatingCoolingState;
+
+    async function setup({ temperature = 18, bus = FakeI2c.withGrovePi(), cached } = {}) {
+      bus.grovepi.dht.set(7, { temperature, humidity: 50 });
+      const slept = [];
+      GrovePiPlatform.sleep = async (ms) => { slept.push(ms); };
+      const ctx = await start(config, { bus, cached });
+      platform = ctx.platform;
+      const accessory = cached ? ctx.api.updated[0] : byName(ctx.api.registered, 'Chauffage');
+      const thermostat = accessory.getService(Service.Thermostat);
+      const resync = accessory.getServiceById(Service.Switch, 'resync');
+      /** Writes to the relay pin, in order. */
+      const relay = () => bus.grovepi.commands.filter(([cmd, pin]) => cmd === 2 && pin === 4).map(([, , v]) => v);
+      return { ctx, bus, fake: bus.grovepi, thermostat, resync, relay, slept };
+    }
+
+    afterEach(() => {
+      GrovePiPlatform.sleep = noSleep;
+    });
+
+    it('presses the heater button once to start and once to stop', async () => {
+      const { ctx, fake, thermostat, relay, slept } = await setup();
+      assert.deepEqual(relay(), [0], 'start-up only releases the relay');
+      await thermostat.getCharacteristic(H).handleSetRequest(H.HEAT);
+      assert.deepEqual(relay(), [0, 1, 0], 'one pulse');
+      assert.ok(slept.includes(2000), 'the pulse lasts 2 s');
+      assert.equal(thermostat.getCharacteristic(C).value, C.HEAT);
+      assert.equal(fake.outputs.get(4), 0, 'relay released after the pulse');
+
+      await thermostat.getCharacteristic(Characteristic.TargetTemperature).handleSetRequest(19);
+      assert.deepEqual(relay(), [0, 1, 0], 'still heating (18 < 19 - 0.5): no pulse');
+      fake.dht.set(7, { temperature: 21, humidity: 50 });
+      await ctx.platform.controller.poll({ force: true });
+      await new Promise(setImmediate);
+      assert.deepEqual(relay(), [0, 1, 0, 1, 0], 'second pulse stops the heater');
+      assert.equal(thermostat.getCharacteristic(C).value, C.OFF);
+    });
+
+    it('remembers the assumed heater state across a restart, without pressing', async () => {
+      const first = await setup();
+      await first.thermostat.getCharacteristic(H).handleSetRequest(H.HEAT);
+      await first.ctx.platform.shutdown();
+      assert.equal(first.ctx.api.registered[0].context.saved.heating, true);
+
+      const second = await setup({ cached: first.ctx.api.registered });
+      assert.deepEqual(second.relay(), [0], 'no pulse: the heater is already on');
+      assert.equal(second.thermostat.getCharacteristic(C).value, C.HEAT);
+    });
+
+    it('resyncs when the heater was switched by hand', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      const { thermostat, resync, relay } = await setup();
+      assert.ok(resync, 'a resync switch exists in push mode');
+      await thermostat.getCharacteristic(H).handleSetRequest(H.HEAT);
+      assert.deepEqual(relay(), [0, 1, 0]);
+      // Someone switched the heater off by hand: the plugin still thinks it heats.
+      await resync.getCharacteristic(Characteristic.On).handleSetRequest(true);
+      await new Promise(setImmediate);
+      // Assumed off now, but heating is wanted: it presses again.
+      assert.deepEqual(relay(), [0, 1, 0, 1, 0]);
+      assert.equal(thermostat.getCharacteristic(C).value, C.HEAT);
+      mock.timers.tick(1000);
+      assert.equal(resync.getCharacteristic(Characteristic.On).value, false);
+    });
+
+    it('has no resync switch in on/off mode', async () => {
+      const bus = FakeI2c.withGrovePi();
+      bus.grovepi.dht.set(7, { temperature: 18, humidity: 50 });
+      const ctx = await start({ thermostats: [{ name: 'Chauffage', sensorPort: 'D7', heaterPort: 'D4' }] }, { bus });
+      platform = ctx.platform;
+      assert.equal(byName(ctx.api.registered, 'Chauffage').getServiceById(Service.Switch, 'resync'), undefined);
     });
   });
 

@@ -9,6 +9,13 @@
  * target temperature. Heating starts below `target - hysteresis` and stops
  * above `target + hysteresis`. Without a valid temperature the relay is
  * switched off, for safety.
+ *
+ * heaterMode "onoff": the relay stays closed while heating.
+ * heaterMode "push": the relay presses the on/off push button of the
+ * heater for `pulse` seconds. The heater state cannot be read back, so the
+ * plugin remembers the state it assumes (kept across restarts), and a
+ * "resync" switch in Apple Home inverts that assumed state when it no
+ * longer matches the heater (someone pressed its button by hand...).
  */
 export class ThermostatAccessory {
   /** Called after each change, set by the platform (LCD). */
@@ -17,13 +24,15 @@ export class ThermostatAccessory {
   /** @type {{temperature: number, humidity?: number}|null} */
   reading = null;
   #busy = Promise.resolve();
+  #resyncTimer = null;
 
   /**
    * @param {object} platform  the GrovePiPlatform (log, api)
    * @param {object} accessory PlatformAccessory
    * @param {object} entry     normalised thermostat config
    * @param {object} io
-   * @param {(on: boolean) => Promise<void>} io.setHeater
+   * @param {(on: boolean) => Promise<void>} io.setHeater  closes (true) or opens the relay
+   * @param {() => Promise<void>} io.pulse    push mode: closes the relay for `pulse` seconds
    * @param {(on: boolean) => Promise<void>} io.setLeds   true = thermostat on
    */
   constructor(platform, accessory, entry, io) {
@@ -38,6 +47,9 @@ export class ThermostatAccessory {
 
     const saved = accessory.context.saved ?? {};
     this.on = saved.on === true;
+    this.push = entry.heaterMode === 'push';
+    // Push mode: the state the heater is assumed to be in.
+    this.heating = this.push && saved.heating === true;
     this.target = Number.isFinite(saved.target)
       ? Math.min(entry.maxTemperature, Math.max(entry.minTemperature, saved.target))
       : entry.target;
@@ -79,6 +91,22 @@ export class ThermostatAccessory {
       this.service.getCharacteristic(C.CurrentRelativeHumidity)
         .onGet(() => this.reading?.humidity ?? 0);
     }
+
+    const resync = accessory.getServiceById(Service.Switch, 'resync');
+    if (this.push) {
+      const resyncName = `${entry.name} resynchro`;
+      this.resyncService = resync ?? accessory.addService(Service.Switch, resyncName, 'resync');
+      this.resyncService.setCharacteristic(C.Name, resyncName);
+      this.resyncService.getCharacteristic(C.On)
+        .onGet(() => false)
+        .onSet((value) => {
+          if (value) {
+            this.resync();
+          }
+        });
+    } else if (resync) {
+      accessory.removeService(resync);
+    }
   }
 
   #currentState() {
@@ -94,14 +122,20 @@ export class ThermostatAccessory {
   }
 
   #save() {
-    this.accessory.context.saved = { on: this.on, target: this.target };
+    this.accessory.context.saved = { on: this.on, target: this.target, ...(this.push ? { heating: this.heating } : {}) };
   }
 
   async init(reading) {
     this.reading = reading ?? null;
     await this.#serial(async () => {
       await this.io.setLeds(this.on);
-      await this.#regulate(true);
+      if (this.push) {
+        // Release the push button, without changing the assumed heater state.
+        await this.io.setHeater(false);
+        await this.#regulate();
+      } else {
+        await this.#regulate(true);
+      }
     });
     this.#push();
   }
@@ -132,15 +166,41 @@ export class ThermostatAccessory {
     } else if (temperature > this.target + this.entry.hysteresis) {
       heating = false;
     }
-    if (heating === this.heating && !force) {
+    if (heating === this.heating && (!force || this.push)) {
       return;
     }
-    await this.io.setHeater(heating);
+    if (this.push) {
+      await this.io.pulse();
+    } else {
+      await this.io.setHeater(heating);
+    }
     if (heating !== this.heating) {
       this.log.info(`${this.entry.name}: heating ${heating ? 'on' : 'off'}`
         + `${Number.isFinite(temperature) ? ` (${temperature} °C, target ${this.target} °C)` : ''}`);
     }
     this.heating = heating;
+    this.#save();
+  }
+
+  /**
+   * Push mode: the heater is not in the state we assume. Invert the
+   * assumed state without pressing its button, then regulate again
+   * (which presses it if the heater must change).
+   */
+  resync() {
+    clearTimeout(this.#resyncTimer);
+    // The switch only acts as a button: it turns itself off.
+    this.#resyncTimer = setTimeout(() => {
+      this.resyncService?.updateCharacteristic(this.Characteristic.On, false);
+    }, 1000);
+    return this.#serial(async () => {
+      this.heating = !this.heating;
+      this.#save();
+      this.log.warn(`${this.entry.name}: heater now assumed ${this.heating ? 'on' : 'off'} (resync).`);
+      await this.#regulate();
+    })
+      .catch((error) => this.log.error(`${this.entry.name}: ${error.message}`))
+      .finally(() => this.#push());
   }
 
   #failure(error) {
@@ -201,5 +261,7 @@ export class ThermostatAccessory {
     return `${state}${temperature}`;
   }
 
-  dispose() {}
+  dispose() {
+    clearTimeout(this.#resyncTimer);
+  }
 }
