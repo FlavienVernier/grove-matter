@@ -14,7 +14,8 @@ désormais `homebridge-grovepi` ; la plateforme s'appelle `GrovePi`.
 - Thermostat de chauffage : capteur de température + relais, bouton marche/arrêt et LED
   d'état en option, coupure de sécurité si le capteur ne répond plus. Mode `push` pour un
   chauffage à bouton poussoir : impulsion réglable, état supposé mémorisé, interrupteur de
-  resynchronisation.
+  resynchronisation. Durées minimales de marche et d'arrêt (30 min par défaut) pour les
+  poêles à granulés.
 - Écran LCD RGB Backlight (v1 à v5) : rétroéclairage piloté comme une lampe de couleur,
   affichage de l'état des accessoires.
 - Repris de la version PiFace : plateforme Homebridge 2, interface de configuration,

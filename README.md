@@ -222,8 +222,17 @@ Exemple avec une GrovePi+, un DHT11, le relais, un bouton, une LED verte et une 
 | `ledOffPort` | | LED allumée quand il est à l'arrêt (rouge par exemple) |
 | `target` | `20` | Consigne au premier démarrage, ensuite c'est celle réglée dans Maison qui est gardée |
 | `hysteresis` | `0.5` | Chauffe sous consigne − 0,5 °C, s'arrête au-dessus de consigne + 0,5 °C |
+| `minOnTime` | `30` | Durée minimale de marche, en minutes : une fois démarré, le chauffage n'est pas arrêté à cause de la température avant ce délai. 0 = pas de minimum |
+| `minOffTime` | `30` | Durée minimale d'arrêt, en minutes : une fois arrêté, le chauffage n'est pas relancé avant ce délai. 0 = pas de minimum |
 | `minTemperature` / `maxTemperature` | `10` / `30` | Plage de consigne proposée dans Maison |
 | `interval` | `30` s (DHT), `5` s sinon | Intervalle de lecture de la température |
+
+Les durées minimales protègent les chauffages à cycles longs, comme un poêle à granulés
+(résistance d'allumage, cycle d'extinction) : par exemple, avec une consigne de 20 °C, un delta de
+1,5 °C et 30 minutes minimum, le poêle démarre sous 18,5 °C, tourne au moins 30 minutes même si
+la pièce dépasse 21,5 °C avant, puis reste arrêté au moins 30 minutes. Mettre le thermostat sur
+*Arrêt* ou perdre la mesure de température arrête toujours le chauffage tout de suite. Pour un
+radiateur électrique, on peut mettre `0`.
 
 Le relais ne chauffe que si le thermostat est en marche **et** que la température est trop
 basse. Si le capteur ne répond plus (3 lectures ratées de suite), le relais est coupé par

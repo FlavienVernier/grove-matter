@@ -10,6 +10,13 @@
  * above `target + hysteresis`. Without a valid temperature the relay is
  * switched off, for safety.
  *
+ * Minimum run and rest times (minOnTime / minOffTime, in minutes) protect
+ * heaters with long start and stop cycles, such as pellet stoves: once
+ * started, the heater is not stopped because of the temperature before
+ * minOnTime, and once stopped it is not restarted before minOffTime.
+ * Switching the thermostat off, or losing the temperature, still stops it
+ * at once.
+ *
  * heaterMode "onoff": the relay stays closed while heating.
  * heaterMode "push": the relay presses the on/off push button of the
  * heater for `pulse` seconds. The heater state cannot be read back, so the
@@ -25,6 +32,8 @@ export class ThermostatAccessory {
   reading = null;
   #busy = Promise.resolve();
   #resyncTimer = null;
+  #waitTimer = null;
+  #waitUntil = 0;
 
   /**
    * @param {object} platform  the GrovePiPlatform (log, api)
@@ -50,6 +59,8 @@ export class ThermostatAccessory {
     this.push = entry.heaterMode === 'push';
     // Push mode: the state the heater is assumed to be in.
     this.heating = this.push && saved.heating === true;
+    // When the heater last started or stopped (ms since epoch, 0 = unknown).
+    this.since = Number.isFinite(saved.since) && saved.since <= Date.now() ? saved.since : 0;
     this.target = Number.isFinite(saved.target)
       ? Math.min(entry.maxTemperature, Math.max(entry.minTemperature, saved.target))
       : entry.target;
@@ -122,7 +133,7 @@ export class ThermostatAccessory {
   }
 
   #save() {
-    this.accessory.context.saved = { on: this.on, target: this.target, ...(this.push ? { heating: this.heating } : {}) };
+    this.accessory.context.saved = { on: this.on, target: this.target, since: this.since, ...(this.push ? { heating: this.heating } : {}) };
   }
 
   async init(reading) {
@@ -159,12 +170,21 @@ export class ThermostatAccessory {
   async #regulate(force = false) {
     let heating = this.heating;
     const temperature = this.reading?.temperature;
-    if (!this.on || !Number.isFinite(temperature)) {
+    const mustStop = !this.on || !Number.isFinite(temperature);
+    if (mustStop) {
       heating = false;
     } else if (temperature < this.target - this.entry.hysteresis) {
       heating = true;
     } else if (temperature > this.target + this.entry.hysteresis) {
       heating = false;
+    }
+    if (heating !== this.heating && !mustStop) {
+      const minutes = this.heating ? this.entry.minOnTime : this.entry.minOffTime;
+      const until = this.since + minutes * 60_000;
+      if (Date.now() < until) {
+        this.#waitFor(until, heating);
+        heating = this.heating;
+      }
     }
     if (heating === this.heating && (!force || this.push)) {
       return;
@@ -178,8 +198,30 @@ export class ThermostatAccessory {
       this.log.info(`${this.entry.name}: heating ${heating ? 'on' : 'off'}`
         + `${Number.isFinite(temperature) ? ` (${temperature} °C, target ${this.target} °C)` : ''}`);
     }
+    if (heating !== this.heating) {
+      this.since = Date.now();
+    }
     this.heating = heating;
     this.#save();
+  }
+
+  /** Regulate again once the minimum run or rest time is over. */
+  #waitFor(until, wanted) {
+    if (this.#waitTimer && this.#waitUntil === until) {
+      return;
+    }
+    clearTimeout(this.#waitTimer);
+    this.#waitUntil = until;
+    const minutes = Math.ceil((until - Date.now()) / 60_000);
+    this.log.info(`${this.entry.name}: heater will ${wanted ? 'start' : 'stop'} in ${minutes} min at the latest `
+      + `(minimum ${this.heating ? 'run' : 'rest'} time).`);
+    this.#waitTimer = setTimeout(() => {
+      this.#waitTimer = null;
+      this.#serial(() => this.#regulate())
+        .catch((error) => this.log.error(`${this.entry.name}: ${error.message}`))
+        .finally(() => this.#push());
+    }, until - Date.now());
+    this.#waitTimer.unref?.();
   }
 
   /**
@@ -195,6 +237,8 @@ export class ThermostatAccessory {
     }, 1000);
     return this.#serial(async () => {
       this.heating = !this.heating;
+      // We do not know when the heater really changed: no minimum time applies.
+      this.since = 0;
       this.#save();
       this.log.warn(`${this.entry.name}: heater now assumed ${this.heating ? 'on' : 'off'} (resync).`);
       await this.#regulate();
@@ -263,5 +307,6 @@ export class ThermostatAccessory {
 
   dispose() {
     clearTimeout(this.#resyncTimer);
+    clearTimeout(this.#waitTimer);
   }
 }

@@ -28,6 +28,8 @@ export const DEFAULTS = Object.freeze({
   thermostatMax: 30,
   thermostatTarget: 20,
   pulse: 1,
+  minOnTime: 30,
+  minOffTime: 30,
 });
 
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
@@ -252,6 +254,8 @@ function normalizeThermostat(raw, index, ctx) {
     sensorType,
     heaterMode,
     pulse: numberOr(raw.pulse, DEFAULTS.pulse, 0.1, 60, `${label} pulse`, problems),
+    minOnTime: numberOr(raw.minOnTime, DEFAULTS.minOnTime, 0, 1440, `${label} minOnTime`, problems),
+    minOffTime: numberOr(raw.minOffTime, DEFAULTS.minOffTime, 0, 1440, `${label} minOffTime`, problems),
     interval: numberOr(raw.interval, isDht ? DEFAULTS.sensorInterval : 5, isDht ? 3 : 1, 3600, `${label} interval`, problems),
     hysteresis: numberOr(raw.hysteresis, DEFAULTS.thermostatHysteresis, 0, 5, `${label} hysteresis`, problems),
     minTemperature,

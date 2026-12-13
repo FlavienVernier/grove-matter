@@ -519,6 +519,22 @@
               "maximum": 5,
               "description": "Heats below target − hysteresis, stops above target + hysteresis."
             },
+            "minOnTime": {
+              "title": "Minimum run time (minutes)",
+              "type": "number",
+              "default": 30,
+              "minimum": 0,
+              "maximum": 1440,
+              "description": "Once started, the heater is not stopped because of the temperature before this time. 0: no minimum."
+            },
+            "minOffTime": {
+              "title": "Minimum rest time (minutes)",
+              "type": "number",
+              "default": 30,
+              "minimum": 0,
+              "maximum": 1440,
+              "description": "Once stopped, the heater is not restarted before this time. 0: no minimum."
+            },
             "minTemperature": {
               "title": "Minimum target (°C)",
               "type": "number",
@@ -717,6 +733,8 @@
           "items": [
             "thermostats[].target",
             "thermostats[].hysteresis",
+            "thermostats[].minOnTime",
+            "thermostats[].minOffTime",
             "thermostats[].minTemperature",
             "thermostats[].maxTemperature",
             "thermostats[].interval"

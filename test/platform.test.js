@@ -291,6 +291,7 @@ describe('GrovePiPlatform', () => {
       thermostats: [{
         name: 'Chauffage', sensorType: 'dht11', sensorPort: 'D7', heaterPort: 'D4',
         buttonPort: 'D2', ledOnPort: 'D5', ledOffPort: 'D6', target: 20, hysteresis: 0.5,
+        minOnTime: 0, minOffTime: 0,
       }],
     };
     const H = Characteristic.TargetHeatingCoolingState;
@@ -402,6 +403,7 @@ describe('GrovePiPlatform', () => {
     const config = {
       thermostats: [{
         name: 'Chauffage', sensorPort: 'D7', heaterPort: 'D4', heaterMode: 'push', pulse: 2, target: 20,
+        minOnTime: 0, minOffTime: 0,
       }],
     };
     const H = Characteristic.TargetHeatingCoolingState;
@@ -476,6 +478,74 @@ describe('GrovePiPlatform', () => {
       const ctx = await start({ thermostats: [{ name: 'Chauffage', sensorPort: 'D7', heaterPort: 'D4' }] }, { bus });
       platform = ctx.platform;
       assert.equal(byName(ctx.api.registered, 'Chauffage').getServiceById(Service.Switch, 'resync'), undefined);
+    });
+  });
+
+  describe('thermostat minimum run and rest times', () => {
+    const H = Characteristic.TargetHeatingCoolingState;
+    const MIN = 60_000;
+
+    async function setup(extra = {}) {
+      mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000_000 });
+      const bus = FakeI2c.withGrovePi();
+      bus.grovepi.dht.set(7, { temperature: 18, humidity: 50 });
+      const ctx = await start({
+        thermostats: [{ name: 'Poêle', sensorPort: 'D7', heaterPort: 'D4', target: 20, hysteresis: 0.5, ...extra }],
+      }, { bus });
+      platform = ctx.platform;
+      const service = byName(ctx.api.registered, 'Poêle').getService(Service.Thermostat);
+      const read = async (t) => {
+        bus.grovepi.dht.set(7, { temperature: t, humidity: 50 });
+        await ctx.platform.controller.poll({ force: true });
+        await new Promise(setImmediate);
+      };
+      const flush = async () => {
+        for (let i = 0; i < 5; i++) {
+          await new Promise(setImmediate);
+        }
+      };
+      return { ctx, fake: bus.grovepi, service, read, flush };
+    }
+
+    it('uses 30 minutes by default', async () => {
+      const { ctx } = await setup();
+      const [entry] = ctx.platform.config.thermostats;
+      assert.equal(entry.minOnTime, 30);
+      assert.equal(entry.minOffTime, 30);
+    });
+
+    it('keeps heating for the minimum run time, then stops', async () => {
+      const { ctx, fake, service, read, flush } = await setup();
+      await service.getCharacteristic(H).handleSetRequest(H.HEAT);
+      assert.equal(fake.outputs.get(4), 1);
+      mock.timers.tick(10 * MIN);
+      await read(23);
+      assert.equal(fake.outputs.get(4), 1, 'too warm, but only 10 min of run time');
+      assert.match(ctx.log.lines.join('\n'), /will stop in 20 min at the latest \(minimum run time\)/);
+      mock.timers.tick(20 * MIN);
+      await flush();
+      assert.equal(fake.outputs.get(4), 0, 'stopped after 30 min');
+    });
+
+    it('waits for the minimum rest time before restarting', async () => {
+      const { fake, service, read, flush } = await setup({ minOnTime: 0, minOffTime: 15 });
+      await service.getCharacteristic(H).handleSetRequest(H.HEAT);
+      await read(21);
+      assert.equal(fake.outputs.get(4), 0);
+      mock.timers.tick(5 * MIN);
+      await read(18);
+      assert.equal(fake.outputs.get(4), 0, 'cold again, but only 5 min of rest');
+      mock.timers.tick(10 * MIN);
+      await flush();
+      assert.equal(fake.outputs.get(4), 1);
+    });
+
+    it('stops at once when the thermostat is switched off', async () => {
+      const { fake, service } = await setup();
+      await service.getCharacteristic(H).handleSetRequest(H.HEAT);
+      mock.timers.tick(MIN);
+      await service.getCharacteristic(H).handleSetRequest(H.OFF);
+      assert.equal(fake.outputs.get(4), 0);
     });
   });
 
