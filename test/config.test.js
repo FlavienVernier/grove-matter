@@ -118,9 +118,21 @@ describe('normalizeConfig', () => {
     }
   });
 
+  it('configures the LCD wake-up ranger', () => {
+    const { config, problems } = normalizeConfig({
+      outputs: [{ name: 'Relay', port: 'D4' }],
+      lcd: { enabled: true, wakePort: 'd8' },
+    });
+    assert.deepEqual(problems, []);
+    assert.deepEqual(config.lcd.wake, { port: 'D8', distance: 10, duration: 30 });
+    const clash = normalizeConfig({ outputs: [{ name: 'Relay', port: 'D4' }], lcd: { enabled: true, wakePort: 'D4', wakeDistance: 5 } });
+    assert.equal(clash.config.lcd.wake, null);
+    assert.match(clash.problems.join('\n'), /D4 is already used by "Relay", wake-up disabled/);
+  });
+
   it('configures the LCD', () => {
     const { config } = normalizeConfig({ lcd: { enabled: true, rotate: 0, language: 'en', name: 'Screen' } });
-    assert.deepEqual(config.lcd, { name: 'Screen', rotate: 0, language: 'en', title: 'GrovePi' });
+    assert.deepEqual(config.lcd, { name: 'Screen', rotate: 0, language: 'en', title: 'GrovePi', wake: null });
     assert.equal(normalizeConfig({ lcd: { enabled: false } }).config.lcd, null);
   });
 });

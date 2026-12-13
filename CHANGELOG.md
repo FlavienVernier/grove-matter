@@ -17,7 +17,7 @@ désormais `homebridge-grovepi` ; la plateforme s'appelle `GrovePi`.
   resynchronisation. Durées minimales de marche et d'arrêt (30 min par défaut) pour les
   poêles à granulés.
 - Écran LCD RGB Backlight (v1 à v5) : rétroéclairage piloté comme une lampe de couleur,
-  affichage de l'état des accessoires.
+  affichage de l'état des accessoires, allumage temporaire par télémètre à ultrasons.
 - Repris de la version PiFace : plateforme Homebridge 2, interface de configuration,
   bouton simple/double/long, accessoires conservés quand le matériel ne répond pas, tests.
 

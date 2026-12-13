@@ -30,6 +30,8 @@ export const DEFAULTS = Object.freeze({
   pulse: 1,
   minOnTime: 30,
   minOffTime: 30,
+  wakeDistance: 10,
+  wakeDuration: 30,
 });
 
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
@@ -270,9 +272,26 @@ function normalizeThermostat(raw, index, ctx) {
   return entry;
 }
 
-function normalizeLcd(raw, problems) {
+function normalizeLcd(raw, { model, used, problems }) {
   if (typeof raw !== 'object' || raw === null || raw.enabled !== true) {
     return null;
+  }
+  // Optional ultrasonic ranger that lights the screen when a hand comes close.
+  let wake = null;
+  if (!isEmpty(raw.wakePort)) {
+    const port = normalizePort(raw.wakePort);
+    if (!model.digital.includes(port)) {
+      problems.push(`LCD: "wakePort" must be one of ${model.digital.join(', ')} on a ${model.label}, wake-up disabled.`);
+    } else if (used.has(port)) {
+      problems.push(`LCD: port ${port} is already used by "${used.get(port)}", wake-up disabled.`);
+    } else {
+      wake = {
+        port,
+        distance: intOr(raw.wakeDistance, DEFAULTS.wakeDistance, 2, 400, 'LCD wakeDistance', problems),
+        duration: numberOr(raw.wakeDuration, DEFAULTS.wakeDuration, 1, 3600, 'LCD wakeDuration', problems),
+      };
+      used.set(port, 'LCD');
+    }
   }
   const language = isEmpty(raw.language) ? 'fr' : String(raw.language).toLowerCase();
   if (!LANGUAGES.includes(language)) {
@@ -283,6 +302,7 @@ function normalizeLcd(raw, problems) {
     rotate: intOr(raw.rotate, DEFAULTS.lcdRotate, 0, 3600, 'LCD rotate', problems),
     language: LANGUAGES.includes(language) ? language : 'fr',
     title: typeof raw.title === 'string' ? raw.title : 'GrovePi',
+    wake,
   };
 }
 
@@ -334,7 +354,7 @@ export function normalizeConfig(raw = {}) {
       inputs,
       sensors,
       thermostats,
-      lcd: normalizeLcd(raw.lcd, problems),
+      lcd: normalizeLcd(raw.lcd, ctx),
     },
     problems,
   };

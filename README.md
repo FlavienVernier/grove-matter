@@ -268,6 +268,19 @@ Les ports d'un thermostat lui sont réservés : il ne faut pas les déclarer aus
 | `rotate` | `5` | Change de page toutes les N secondes. 0 = affiche seulement le dernier changement |
 | `language` | `fr` | Langue des états affichés : `fr` ou `en` |
 | `title` | `GrovePi` | Texte affiché quand aucun autre accessoire n'est configuré |
+| `wakePort` | | Port d'un télémètre à ultrasons qui allume l'écran quand on approche la main |
+| `wakeDistance` | `10` | Distance de déclenchement, en cm |
+| `wakeDuration` | `30` | Durée d'allumage, en secondes |
+
+**Allumer l'écran en passant la main.** Avec `wakePort`, un télémètre à ultrasons Grove allume
+l'écran (rétroéclairage et texte) pendant `wakeDuration` secondes dès qu'un objet passe à moins
+de `wakeDistance` cm ; un nouveau passage relance la durée. On éteint l'écran une fois depuis
+l'app Maison : il reste ensuite éteint et ne s'allume qu'au passage de la main. S'il a été
+allumé depuis Maison, il reste allumé. Le télémètre est lu 5 fois par seconde.
+
+```json
+"lcd": { "enabled": true, "name": "Écran", "wakePort": "D8", "wakeDistance": 10, "wakeDuration": 30 }
+```
 
 Les écrans v1 à v4 (rétroéclairage en `0x62`) et v5 (`0x30`) sont reconnus automatiquement.
 L'écran ne connaît pas les accents : « Éteint » s'affiche « Eteint ».

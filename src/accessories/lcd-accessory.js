@@ -18,9 +18,16 @@ export function hsvToRgb(h, s, v) {
  *    name on the first line, state on the second. Pages rotate every
  *    `rotate` seconds, and a page is shown immediately when its accessory
  *    changes.
+ *
+ * With an ultrasonic ranger (`wake`), a hand closer than `distance` cm
+ * switches the screen on for `duration` seconds. If it was already on
+ * (switched on from Apple Home), it stays on.
  */
 export class LcdAccessory {
   #timer = null;
+  #wakeTimer = null;
+  /** true while the screen is on only because of the ranger */
+  woken = false;
   #page = 0;
   /** @type {{name: string, statusText(t: object): string}[]} */
   #pages = [];
@@ -59,7 +66,11 @@ export class LcdAccessory {
     this.service.setCharacteristic(C.Name, entry.name);
     const bind = (characteristic, key, cast) => this.service.getCharacteristic(characteristic)
       .onGet(() => this.state[key])
-      .onSet((value) => this.update({ [key]: cast(value) }));
+      .onSet((value) => {
+        // A change made in Apple Home cancels the temporary wake-up.
+        this.#cancelWake();
+        return this.update({ [key]: cast(value) });
+      });
     bind(C.On, 'on', Boolean);
     bind(C.Brightness, 'brightness', Number);
     bind(C.Hue, 'hue', Number);
@@ -98,6 +109,36 @@ export class LcdAccessory {
       const { HapStatusError, HAPStatus } = this.platform.api.hap;
       throw new HapStatusError(HAPStatus.SERVICE_COMMUNICATION_FAILURE);
     }
+  }
+
+  #cancelWake() {
+    clearTimeout(this.#wakeTimer);
+    this.#wakeTimer = null;
+    this.woken = false;
+  }
+
+  /** A hand came close to the ranger: light the screen for a while. */
+  async wake() {
+    const { duration } = this.entry.wake;
+    if (this.state.on && !this.woken) {
+      return;
+    }
+    clearTimeout(this.#wakeTimer);
+    this.#wakeTimer = setTimeout(() => {
+      this.#wakeTimer = null;
+      this.woken = false;
+      this.service.updateCharacteristic(this.Characteristic.On, false);
+      this.update({ on: false }).catch(() => {});
+    }, duration * 1000);
+    this.#wakeTimer.unref?.();
+    if (this.woken) {
+      return;
+    }
+    this.woken = true;
+    this.log.debug(`${this.entry.name}: woken up for ${duration} s`);
+    this.service.updateCharacteristic(this.Characteristic.On, true);
+    await this.update({ on: true }).catch(() => {});
+    await this.render();
   }
 
   /** Show the current page. */
@@ -140,6 +181,7 @@ export class LcdAccessory {
   }
 
   dispose() {
+    clearTimeout(this.#wakeTimer);
     clearInterval(this.#timer);
     this.#timer = null;
   }

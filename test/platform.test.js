@@ -605,6 +605,55 @@ describe('GrovePiPlatform', () => {
       assert.equal(bus.lcdText.displayOn, false);
     });
 
+    it('lights up when a hand comes close to the ultrasonic ranger', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      const bus = FakeI2c.withGrovePi().addLcd();
+      const ctx = await start({ lcd: { enabled: true, name: 'Écran', wakePort: 'D8', wakeDistance: 10, wakeDuration: 30 } }, { bus });
+      platform = ctx.platform;
+      const regs = bus.lcdRgb.registers;
+      const lit = () => regs[4] + regs[3] + regs[2] > 0 && bus.lcdText.displayOn;
+      const on = byName(ctx.api.registered, 'Écran').getService(Service.Lightbulb).getCharacteristic(Characteristic.On);
+      await on.handleSetRequest(false);
+      assert.equal(lit(), false);
+
+      const hand = async (cm) => {
+        bus.grovepi.distance.set(8, cm);
+        await ctx.platform.controller.poll({ force: true });
+        await lcdIdle(ctx);
+      };
+      await hand(40);
+      assert.equal(lit(), false, '40 cm: too far');
+      await hand(6);
+      assert.equal(lit(), true);
+      assert.equal(on.value, true);
+      await hand(0); // hand gone (nothing in range)
+      mock.timers.tick(20_000);
+      await hand(8); // passes again: 30 s from now
+      await hand(0);
+      mock.timers.tick(20_000);
+      await lcdIdle(ctx);
+      assert.equal(lit(), true, 'timer restarted by the second pass');
+      mock.timers.tick(10_000);
+      await lcdIdle(ctx);
+      assert.equal(lit(), false);
+      assert.equal(on.value, false);
+    });
+
+    it('does not switch off a screen turned on from Apple Home', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
+      const bus = FakeI2c.withGrovePi().addLcd();
+      const ctx = await start({ lcd: { enabled: true, name: 'Écran', wakePort: 'D8' } }, { bus });
+      platform = ctx.platform;
+      const on = byName(ctx.api.registered, 'Écran').getService(Service.Lightbulb).getCharacteristic(Characteristic.On);
+      assert.equal(on.value, true);
+      bus.grovepi.distance.set(8, 5);
+      await ctx.platform.controller.poll({ force: true });
+      mock.timers.tick(60_000);
+      await lcdIdle(ctx);
+      assert.equal(on.value, true);
+      assert.equal(bus.lcdText.displayOn, true);
+    });
+
     it('works without a GrovePi', async () => {
       const bus = new FakeI2c().addLcd();
       const ctx = await start({ lcd: { enabled: true } }, { bus });

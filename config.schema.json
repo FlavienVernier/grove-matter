@@ -616,6 +616,46 @@
             "condition": {
               "functionBody": "return model.lcd && model.lcd.enabled === true;"
             }
+          },
+          "wakePort": {
+            "title": "Ultrasonic ranger port (wake-up)",
+            "type": "string",
+            "enum": [
+              "D2",
+              "D3",
+              "D4",
+              "D5",
+              "D6",
+              "D7",
+              "D8",
+              "A0",
+              "A1",
+              "A2"
+            ],
+            "description": "Optional: a hand close to this Grove ultrasonic ranger lights the screen.",
+            "condition": {
+              "functionBody": "return model.lcd && model.lcd.enabled === true;"
+            }
+          },
+          "wakeDistance": {
+            "title": "Wake-up distance (cm)",
+            "type": "integer",
+            "default": 10,
+            "minimum": 2,
+            "maximum": 400,
+            "condition": {
+              "functionBody": "return model.lcd && model.lcd.enabled === true && !!model.lcd.wakePort;"
+            }
+          },
+          "wakeDuration": {
+            "title": "Stay lit for (seconds)",
+            "type": "number",
+            "default": 30,
+            "minimum": 1,
+            "maximum": 3600,
+            "condition": {
+              "functionBody": "return model.lcd && model.lcd.enabled === true && !!model.lcd.wakePort;"
+            }
           }
         }
       },
@@ -751,7 +791,10 @@
         "lcd.name",
         "lcd.rotate",
         "lcd.language",
-        "lcd.title"
+        "lcd.title",
+        "lcd.wakePort",
+        "lcd.wakeDistance",
+        "lcd.wakeDuration"
       ]
     },
     {

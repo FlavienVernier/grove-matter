@@ -119,7 +119,7 @@ export class GrovePiPlatform {
     const updated = [];
     const pages = [];
 
-    if (entries.length > 0) {
+    if (entries.length > 0 || lcd?.wake) {
       await this.#setupGrovePi(entries, created, updated, pages);
     }
     if (lcd) {
@@ -341,6 +341,24 @@ export class GrovePiPlatform {
     }
     await display.init();
     this.display = display;
+    if (entry.wake && this.controller) {
+      const pin = digitalPin(entry.wake.port);
+      const { grovepi } = this.controller;
+      this.controller.add('lcd:wake', {
+        label: `${entry.name} (ultrasonic ranger)`,
+        read: () => grovepi.ultrasonicRead(pin),
+        map: thresholdMap({ threshold: entry.wake.distance, hysteresis: 2, below: true }),
+        // Often enough to catch a hand passing by.
+        interval: 200,
+        initial: false,
+      });
+      this.controller.on('change', (id, near) => {
+        if (id === 'lcd:wake' && near) {
+          display.wake();
+        }
+      });
+      this.log.info(`LCD: lights up for ${entry.wake.duration} s when something comes closer than ${entry.wake.distance} cm to ${entry.wake.port}.`);
+    }
     this.handlers.push(display);
     this.log.info(`LCD ready (backlight controller at 0x${lcd.rgbAddress.toString(16)}).`);
   }
