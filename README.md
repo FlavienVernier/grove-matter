@@ -7,6 +7,9 @@ les piloter depuis l'app Maison d'Apple. Le Raspberry Pi sert de pont (*bridge*)
 > **État :** réécriture complète, testée uniquement avec une carte simulée. Elle n'a pas
 > encore été essayée sur du vrai matériel.
 
+> **Sans Raspberry Pi :** une version Arduino du thermostat, en Matter sur Thread pour
+> Arduino Nano Matter, est dans [`arduino/`](arduino/README.md).
+
 ## Ce que le plugin sait faire
 
 | Module Grove | Dans l'app Maison | Section |
