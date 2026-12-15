@@ -5,8 +5,12 @@ on:
   pull_request:
 
 jobs:
-  test:
+  raspberrypi:
+    name: Plugin Homebridge (raspberrypi/)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: raspberrypi
     strategy:
       matrix:
         node: [22, 24]
@@ -16,6 +20,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           cache: npm
+          cache-dependency-path: raspberrypi/package-lock.json
       # Also compiles the native i2c-bus module, as on the Raspberry Pi.
       - run: npm ci
       - run: npm test

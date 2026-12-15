@@ -1,0 +1,351 @@
+# homebridge-grovepi
+
+*Version Raspberry Pi du projet [grove-matter](../README.md) : ce dossier `raspberrypi/` contient
+le plugin Homebridge (paquet npm `homebridge-grovepi`).*
+
+Plugin [Homebridge](https://homebridge.io) qui expose les modules Grove branchés sur une carte
+**GrovePi+**, **GrovePi Zero** ou **GrovePi** (première version) posée sur un Raspberry Pi, pour
+les piloter depuis l'app Maison d'Apple. Le Raspberry Pi sert de pont (*bridge*) HomeKit.
+
+> **État :** réécriture complète, testée uniquement avec une carte simulée. Elle n'a pas
+> encore été essayée sur du vrai matériel.
+
+> **Sans Raspberry Pi :** une version Arduino du thermostat, en Matter sur Thread pour
+> Arduino Nano Matter, est dans [`arduino/`](../arduino/README.md).
+
+## Ce que le plugin sait faire
+
+| Module Grove | Dans l'app Maison | Section |
+|---|---|---|
+| Relais, LED, buzzer, toute sortie tout-ou-rien | Interrupteur, prise, lampe ou ventilateur, avec *auto-off* (impulsion de portail, gâche, sonnette...) | `outputs` |
+| LED sur D3, D5 ou D6 (PWM) | Lampe à intensité variable | `outputs` (`dimmer`) |
+| Bouton, capteur tactile, PIR, interrupteur magnétique, inclinaison... | Contact, mouvement, présence, fuite, ou bouton (appui simple, double, long) | `inputs` |
+| Capteur analogique (son, lumière, eau, humidité du sol, potentiomètre...) | Pareil, actif au-dessus d'un seuil | `inputs` (`analog`) |
+| Télémètre à ultrasons | Présence ou mouvement quand un objet est plus près qu'un seuil | `inputs` (`ultrasonic`) |
+| Température et humidité DHT11 (bleu) / DHT22 (blanc, *pro*) | Thermomètre + hygromètre | `sensors` |
+| Capteur de température analogique | Thermomètre | `sensors` (`temperature`) |
+| Capteur de lumière | Capteur de luminosité (lux approximatifs) | `sensors` (`light`) |
+| Capteur de température + relais (+ bouton, + LED) | Thermostat de chauffage | `thermostats` |
+| **LCD RGB Backlight** (port I²C) | Lampe de couleur pour le rétroéclairage ; l'écran affiche l'état des autres accessoires | `lcd` |
+
+L'écran LCD n'a pas d'équivalent dans HomeKit. Son rétroéclairage apparaît comme une lampe de
+couleur (allumer, éteindre, intensité, couleur), et l'écran affiche à tour de rôle chaque
+accessoire : son nom sur la première ligne, son état sur la seconde (« Porte » / « Fermé »,
+« Salon » / « 21.5°C 48% »...). Quand un accessoire change, sa page s'affiche aussitôt.
+
+Au redémarrage de Homebridge, les sorties gardent leur état (pas de claquement des relais), sauf
+celles qui ont un *auto-off*, qui sont coupées.
+
+## Cartes et ports
+
+Les ports s'écrivent comme sur la carte. Un port `A0`..`A2` peut aussi servir de port numérique.
+
+| Carte (`model`) | Ports numériques | Ports analogiques | PWM (`dimmer`) |
+|---|---|---|---|
+| GrovePi+ (`grovepi+`, par défaut) | D2 à D8 | A0, A1, A2 | D3, D5, D6 |
+| GrovePi Zero (`grovepi0`) | D3 | A0, A1, A2 | D3 |
+| GrovePi (`grovepi`) | D2 à D8 | A0, A1, A2 | D3, D5, D6 |
+
+Les ports I²C de la carte sont reliés directement au bus I²C du Raspberry Pi : l'écran LCD y est
+piloté sans passer par le microcontrôleur de la GrovePi.
+
+## Matériel et logiciels visés
+
+| | Version |
+|---|---|
+| Raspberry Pi | 3, 4 ou 5 (Zero 2 W avec la GrovePi Zero) |
+| Système | Raspberry Pi OS récent (Trixie, 32 ou 64 bits ; Bookworm fonctionne aussi) |
+| Homebridge | 2.x (1.8 et plus accepté) |
+| Node.js | 22.12+, 24 ou 26 (installé avec Homebridge) |
+| Firmware GrovePi | 1.4 conseillé ; 1.2.x et 1.3 fonctionnent, plus lentement |
+
+## Installation
+
+### 1. Activer l'I²C
+
+```sh
+sudo raspi-config nonint do_i2c 0
+sudo apt install -y i2c-tools
+sudo reboot
+```
+
+Après redémarrage, `i2cdetect -y 1` doit afficher `04` (la GrovePi), et `3e` et `62` (ou `30`)
+si l'écran LCD est branché.
+
+### 2. Installer Homebridge
+
+Suivre le guide officiel
+[Install Homebridge on Raspberry Pi OS](https://github.com/homebridge/homebridge/wiki/Install-Homebridge-on-Raspbian)
+(paquet `apt`, qui installe aussi Node.js et l'interface web sur le port 8581).
+
+Le plugin utilise un module natif (`i2c-bus`) compilé à l'installation :
+
+```sh
+sudo apt install -y build-essential python3
+```
+
+Donner accès à l'I²C à l'utilisateur `homebridge` :
+
+```sh
+sudo usermod -aG i2c homebridge
+sudo hb-service restart
+```
+
+### 3. Installer le plugin
+
+Tant que le plugin n'est pas publié sur npm, l'installer depuis la branche `dev` de GitHub.
+Le plugin est dans le sous-dossier `raspberrypi/` du dépôt
+[grove-matter](https://github.com/FlavienVernier/grove-matter) : on récupère le dépôt, on en fait
+un paquet avec `npm pack`, puis on installe ce paquet.
+
+```sh
+sudo apt install -y git
+sudo hb-shell
+rm -rf /tmp/grove-matter
+git clone --depth 1 --branch dev https://github.com/FlavienVernier/grove-matter.git /tmp/grove-matter
+npm pack /tmp/grove-matter/raspberrypi --pack-destination /tmp
+cd /var/lib/homebridge
+npm install /tmp/homebridge-grovepi-1.0.0.tgz
+exit
+sudo hb-service restart
+```
+
+Pour une mise à jour, refaire les mêmes commandes.
+
+## Configuration
+
+Depuis l'interface web : *Plugins* › *GrovePi* › *Paramètres*. Ou directement dans
+`config.json`, par exemple avec un relais, un bouton, un capteur DHT et l'écran :
+
+```json
+{
+  "platforms": [
+    {
+      "platform": "GrovePi",
+      "name": "GrovePi",
+      "model": "grovepi+",
+      "outputs": [
+        { "name": "Portail", "port": "D4", "type": "switch", "autoOff": 0.5 },
+        { "name": "Veilleuse", "port": "D5", "type": "dimmer" }
+      ],
+      "inputs": [
+        { "name": "Sonnette", "port": "D2", "type": "button" },
+        { "name": "Couloir", "port": "D8", "type": "motion" },
+        { "name": "Bruit", "port": "A0", "type": "occupancy", "threshold": 400 }
+      ],
+      "sensors": [
+        { "name": "Salon", "port": "D7", "type": "dht11" }
+      ],
+      "lcd": { "enabled": true, "name": "Écran", "rotate": 5 }
+    }
+  ]
+}
+```
+
+Avec une GrovePi Zero, seuls `D3`, `A0`, `A1` et `A2` existent : par exemple le relais sur `D3`
+et un bouton sur `A0` avec `"source": "digital"`.
+
+### Général
+
+| Champ | Défaut | Description |
+|---|---|---|
+| `model` | `grovepi+` | `grovepi+`, `grovepi0` (GrovePi Zero) ou `grovepi` |
+| `pollInterval` | `100` | Lecture des entrées numériques, en ms (20 à 1000) |
+| `analogInterval` | `1000` | Lecture des entrées analogiques et ultrasons, en ms |
+| `i2cBus` | `1` | Bus I²C (`/dev/i2c-<n>`) |
+
+### Sorties (`outputs`)
+
+| Champ | Défaut | Description |
+|---|---|---|
+| `name` | | Nom dans l'app Maison (obligatoire) |
+| `port` | | Port Grove, ex. `D4` (obligatoire) |
+| `type` | `switch` | `switch`, `outlet`, `lightbulb`, `fan`, ou `dimmer` (PWM, ports D3, D5, D6) |
+| `autoOff` | `0` | Coupe la sortie après ce délai en secondes (décimales acceptées). 0 = reste allumée |
+
+### Entrées (`inputs`)
+
+| Champ | Défaut | Description |
+|---|---|---|
+| `name` | | Nom dans l'app Maison (obligatoire) |
+| `port` | | Port Grove (obligatoire) |
+| `type` | `contact` | `contact`, `motion`, `occupancy`, `leak` ou `button` |
+| `source` | `digital` sur un port D, `analog` sur un port A | `digital`, `analog` ou `ultrasonic` |
+| `threshold` | `512` (analogique), `50` cm (ultrasons) | Seuil d'activation |
+| `hysteresis` | `20` (analogique), `5` cm (ultrasons) | Marge avant de redevenir inactif, pour éviter les oscillations |
+| `invert` | `false` | Inverse l'état |
+| `debounce` | `20` ms (numérique), `0` sinon | Anti-rebond |
+
+Une entrée est **active** quand elle est à l'état haut (bouton appuyé, PIR déclenché...), quand
+la valeur analogique dépasse le seuil, ou quand un objet est plus près que le seuil pour les
+ultrasons. Pour un capteur de contact, actif = « fermé ». Avec `invert`, c'est l'inverse.
+
+Un bouton (`button`) envoie un appui simple, double (deux appuis en moins de 0,4 s) ou long
+(maintenu plus d'1 s), utilisables dans les automatisations.
+
+### Capteurs (`sensors`)
+
+| Champ | Défaut | Description |
+|---|---|---|
+| `name` | | Nom dans l'app Maison (obligatoire) |
+| `port` | | Port Grove (obligatoire). Port A pour `temperature` et `light` |
+| `type` | `dht11` | `dht11`, `dht22`, `dht21`, `am2301`, `temperature` ou `light` |
+| `interval` | `30` s (DHT), `5` s sinon | Intervalle de lecture. 3 s minimum pour un DHT |
+| `maxLux` | `1000` | `light` : le capteur n'est pas étalonné, sa valeur 0–1023 est ramenée à 0–`maxLux` lux |
+| `bValue` | `4250` | `temperature` : coefficient B de la thermistance (3975 pour le capteur v1.0) |
+
+### Thermostats (`thermostats`)
+
+Un thermostat regroupe plusieurs modules : un capteur de température, le relais qui commande le
+chauffage, et en option un bouton marche/arrêt et deux LED qui montrent s'il est en marche ou
+à l'arrêt. Dans l'app Maison, c'est un thermostat avec deux modes, *Arrêt* et *Chauffage*, et une
+température de consigne. On peut aussi l'utiliser avec Siri (« règle le chauffage sur 21 degrés »).
+
+Exemple avec une GrovePi+, un DHT11, le relais, un bouton, une LED verte et une LED rouge :
+
+```json
+{
+  "platform": "GrovePi",
+  "name": "GrovePi",
+  "model": "grovepi+",
+  "thermostats": [
+    {
+      "name": "Chauffage",
+      "sensorType": "dht11",
+      "sensorPort": "D7",
+      "heaterPort": "D4",
+      "buttonPort": "D2",
+      "ledOnPort": "D5",
+      "ledOffPort": "D6",
+      "target": 20
+    }
+  ],
+  "lcd": { "enabled": true, "name": "Écran" }
+}
+```
+
+| Champ | Défaut | Description |
+|---|---|---|
+| `name` | | Nom dans l'app Maison (obligatoire) |
+| `sensorType` | `dht11` | `dht11`, `dht22`, `dht21`, `am2301` ou `temperature` (analogique, port A) |
+| `sensorPort` | | Port du capteur (obligatoire) |
+| `heaterPort` | | Port du relais (obligatoire) |
+| `heaterMode` | `onoff` | `onoff` : le relais reste fermé tant qu'il faut chauffer. `push` : le relais appuie sur le bouton marche/arrêt du chauffage |
+| `pulse` | `1` | Mode `push` : durée de l'appui en secondes (0,1 à 60) |
+| `buttonPort` | | Bouton : chaque appui met en marche ou arrête le thermostat |
+| `ledOnPort` | | LED allumée quand le thermostat est en marche (verte par exemple) |
+| `ledOffPort` | | LED allumée quand il est à l'arrêt (rouge par exemple) |
+| `target` | `20` | Consigne au premier démarrage, ensuite c'est celle réglée dans Maison qui est gardée |
+| `hysteresis` | `0.5` | Chauffe sous consigne − 0,5 °C, s'arrête au-dessus de consigne + 0,5 °C |
+| `minOnTime` | `30` | Durée minimale de marche, en minutes : une fois démarré, le chauffage n'est pas arrêté à cause de la température avant ce délai. 0 = pas de minimum |
+| `minOffTime` | `30` | Durée minimale d'arrêt, en minutes : une fois arrêté, le chauffage n'est pas relancé avant ce délai. 0 = pas de minimum |
+| `minTemperature` / `maxTemperature` | `10` / `30` | Plage de consigne proposée dans Maison |
+| `interval` | `30` s (DHT), `5` s sinon | Intervalle de lecture de la température |
+
+Les durées minimales protègent les chauffages à cycles longs, comme un poêle à granulés
+(résistance d'allumage, cycle d'extinction) : par exemple, avec une consigne de 20 °C, un delta de
+1,5 °C et 30 minutes minimum, le poêle démarre sous 18,5 °C, tourne au moins 30 minutes même si
+la pièce dépasse 21,5 °C avant, puis reste arrêté au moins 30 minutes. Mettre le thermostat sur
+*Arrêt* ou perdre la mesure de température arrête toujours le chauffage tout de suite. Pour un
+radiateur électrique, on peut mettre `0`.
+
+Le relais ne chauffe que si le thermostat est en marche **et** que la température est trop
+basse. Si le capteur ne répond plus (3 lectures ratées de suite), le relais est coupé par
+sécurité. Le mode et la consigne sont conservés au redémarrage de Homebridge.
+
+#### Chauffage commandé par un bouton poussoir (`"heaterMode": "push"`)
+
+Quand le relais est câblé sur le bouton marche/arrêt du chauffage, chaque changement (démarrer
+ou arrêter de chauffer) se fait par un appui de `pulse` secondes : le relais se ferme puis se
+rouvre. Le plugin ne peut pas lire l'état du chauffage. Il retient donc l'état qu'il suppose
+(allumé ou éteint), y compris après un redémarrage de Homebridge, et n'appuie que quand il faut
+le changer.
+
+Si quelqu'un appuie sur le bouton du chauffage à la main, ou si un appui est raté, l'état
+supposé ne correspond plus à la réalité. Pour corriger, un interrupteur « *nom* resynchro »
+apparaît dans l'app Maison avec le thermostat : l'activer inverse l'état supposé sans appuyer
+sur le bouton, puis le thermostat régule à nouveau (et appuie si le chauffage doit changer).
+L'interrupteur se remet tout seul sur arrêt au bout d'une seconde.
+
+Exemple : le thermostat croit le chauffage allumé, mais il est éteint. On active « Chauffage
+resynchro » : le plugin le considère éteint ; s'il fait trop froid, il appuie une fois et le
+chauffage se rallume.
+
+Les ports d'un thermostat lui sont réservés : il ne faut pas les déclarer aussi dans
+`outputs`, `inputs` ou `sensors`.
+
+### Écran LCD RGB Backlight (`lcd`)
+
+| Champ | Défaut | Description |
+|---|---|---|
+| `enabled` | `false` | Mettre à `true` si l'écran est branché sur un port I²C |
+| `name` | `Écran` | Nom du rétroéclairage dans l'app Maison |
+| `rotate` | `5` | Change de page toutes les N secondes. 0 = affiche seulement le dernier changement |
+| `language` | `fr` | Langue des états affichés : `fr` ou `en` |
+| `title` | `GrovePi` | Texte affiché quand aucun autre accessoire n'est configuré |
+| `wakePort` | | Port d'un télémètre à ultrasons qui allume l'écran quand on approche la main |
+| `wakeDistance` | `10` | Distance de déclenchement, en cm |
+| `wakeDuration` | `30` | Durée d'allumage, en secondes |
+
+**Allumer l'écran en passant la main.** Avec `wakePort`, un télémètre à ultrasons Grove allume
+l'écran (rétroéclairage et texte) pendant `wakeDuration` secondes dès qu'un objet passe à moins
+de `wakeDistance` cm ; un nouveau passage relance la durée. On éteint l'écran une fois depuis
+l'app Maison : il reste ensuite éteint et ne s'allume qu'au passage de la main. S'il a été
+allumé depuis Maison, il reste allumé. Le télémètre est lu 5 fois par seconde.
+
+```json
+"lcd": { "enabled": true, "name": "Écran", "wakePort": "D8", "wakeDistance": 10, "wakeDuration": 30 }
+```
+
+Les écrans v1 à v4 (rétroéclairage en `0x62`) et v5 (`0x30`) sont reconnus automatiquement.
+L'écran ne connaît pas les accents : « Éteint » s'affiche « Eteint ».
+
+Les accessoires sont identifiés par leur port : on peut les renommer dans la configuration sans
+perdre leur pièce ni les automatisations dans l'app Maison.
+
+## Dépannage
+
+- **`Unable to open /dev/i2c-1`** : l'I²C n'est pas activé, ou l'utilisateur `homebridge` n'est
+  pas dans le groupe `i2c` (voir les étapes 1 et 2, puis redémarrer Homebridge).
+- **`No GrovePi answering at I2C address 0x04`** : la carte est mal enfoncée, ou n'est pas
+  alimentée. `i2cdetect -y 1` doit afficher `04`.
+- **`GrovePi firmware 1.2.x is old`** : tout fonctionne, mais chaque lecture attend 100 ms.
+  Mettre à jour le firmware en 1.4 avec le script `Firmware/firmware_update.sh` du dépôt
+  [DexterInd/GrovePi](https://github.com/DexterInd/GrovePi/tree/master/Firmware).
+- **Erreurs I²C fréquentes (`Remote I/O error`)** : le microcontrôleur de la GrovePi étire
+  l'horloge I²C, ce que le contrôleur I²C du Raspberry Pi 3 gère mal. La bibliothèque officielle
+  contourne le problème avec un bus I²C logiciel. On peut faire pareil : dans
+  `/boot/firmware/config.txt`, remplacer `dtparam=i2c_arm=on` par
+  `dtoverlay=i2c-gpio,bus=3,i2c_gpio_sda=2,i2c_gpio_scl=3`, redémarrer, puis mettre
+  `"i2cBus": 3` dans la configuration (et `i2cdetect -y 3` pour vérifier).
+- **Un capteur DHT affiche « Ne répond pas »** : vérifier le type (`dht11` pour le bleu, `dht22`
+  pour le blanc) et le port. Une lecture ratée de temps en temps est normale avec ces capteurs.
+- **`Unable to load the "i2c-bus" module`** : le module natif n'a pas été compilé ; installer
+  `build-essential` puis réinstaller le plugin.
+
+## Développement
+
+Depuis la racine du dépôt :
+
+```sh
+cd raspberrypi
+npm install
+npm test
+```
+
+Les tests tournent sans Raspberry Pi : ils simulent le bus I²C, le firmware de la GrovePi
+(1.4 et 1.2) et l'écran LCD.
+
+Le code est organisé ainsi :
+
+- `src/i2c.js` : accès à `/dev/i2c-*`
+- `src/grovepi.js` : protocole du firmware GrovePi (commandes de 4 octets à l'adresse 0x04)
+- `src/lcd.js` : écran LCD RGB Backlight (texte en 0x3E, rétroéclairage en 0x62 ou 0x30)
+- `src/grovepi-controller.js` : lecture périodique des entrées et capteurs, seuils, anti-rebond
+- `src/outputs.js` : sorties numériques et PWM
+- `src/accessories/thermostat-accessory.js` : régulation du thermostat
+- `src/platform.js` et `src/accessories/` : intégration Homebridge / HomeKit
+
+## Licence
+
+MIT

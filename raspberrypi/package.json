@@ -9,6 +9,7 @@
     "src",
     "config.schema.json",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {
@@ -16,12 +17,13 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/FlavienVernier/homebridge-grovepi.git"
+    "url": "git+https://github.com/FlavienVernier/grove-matter.git",
+    "directory": "raspberrypi"
   },
   "bugs": {
-    "url": "https://github.com/FlavienVernier/homebridge-grovepi/issues"
+    "url": "https://github.com/FlavienVernier/grove-matter/issues"
   },
-  "homepage": "https://github.com/FlavienVernier/homebridge-grovepi#readme",
+  "homepage": "https://github.com/FlavienVernier/grove-matter/tree/master/raspberrypi#readme",
   "keywords": [
     "homebridge-plugin",
     "homekit",

@@ -62,7 +62,7 @@ Pour réinitialiser l'appairage, téléverser l'exemple *Matter → matter_decom
 
 ## Fonctionnement
 
-Le même que les `thermostats` du plugin (voir le [README principal](../README.md#thermostats-thermostats)) :
+Le même que les `thermostats` du plugin (voir le [README du plugin Raspberry Pi](../raspberrypi/README.md#thermostats-thermostats)) :
 
 - chauffe sous consigne − `HYSTERESIS`, s'arrête au‑dessus de consigne + `HYSTERESIS` ;
 - `MIN_ON_MINUTES` / `MIN_OFF_MINUTES` : durées minimales de marche et d'arrêt ; mettre le

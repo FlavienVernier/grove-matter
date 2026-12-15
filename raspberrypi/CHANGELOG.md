@@ -2,6 +2,9 @@
 
 ## 1.0.0 — homebridge-grovepi (en cours, branche `dev`)
 
+Le dépôt s'appelle désormais `grove-matter` ; le plugin vit dans le dossier `raspberrypi/`,
+à côté de la version Arduino (`arduino/`). Le paquet npm garde le nom `homebridge-grovepi`.
+
 Le plugin passe de la PiFace Digital à la GrovePi. Le dépôt et le paquet s'appellent
 désormais `homebridge-grovepi` ; la plateforme s'appelle `GrovePi`.
 
