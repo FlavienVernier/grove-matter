@@ -7,6 +7,7 @@ import { normalizeConfig } from './config.js';
 import { GrovePi } from './grovepi.js';
 import { GrovePiController, thresholdMap } from './grovepi-controller.js';
 import { openI2c } from './i2c.js';
+import { MatterBridge } from './matter.js';
 import { RgbLcd } from './lcd.js';
 import { DigitalOutput, PwmOutput } from './outputs.js';
 import { sleep } from './serial-queue.js';
@@ -40,6 +41,8 @@ export class GrovePiPlatform {
   controller = null;
   display = null;
   transport = null;
+  /** @type {MatterBridge|null} set when the bridge runs Matter */
+  matter = null;
 
   constructor(log, rawConfig, api) {
     this.log = log;
@@ -49,6 +52,17 @@ export class GrovePiPlatform {
     this.config = config;
     for (const problem of problems) {
       this.log.warn(problem);
+    }
+
+    // Homebridge 2 defines api.matter when Matter is enabled for this bridge.
+    if (api.matter && config.matter) {
+      this.matter = new MatterBridge(this);
+      if (api.isHapEnabled?.() && !api.isHapExternalsOnly?.()) {
+        this.log.info('GrovePi accessories are published both in HomeKit and in Matter: '
+          + 'add only one of the two bridges to Apple Home, or each accessory shows twice.');
+      }
+    } else if (api.matter) {
+      this.log.info('Matter is enabled for this bridge but switched off for GrovePi ("matter": false).');
     }
 
     // Resolved once setup is finished; lets tests wait for it.
@@ -65,6 +79,17 @@ export class GrovePiPlatform {
   /** Called by Homebridge for each accessory restored from its cache. */
   configureAccessory(accessory) {
     this.cached.set(accessory.UUID, accessory);
+  }
+
+  /** Called by Homebridge 2 for each Matter accessory restored from its cache. */
+  configureMatterAccessory(accessory) {
+    this.matter?.configureAccessory(accessory);
+  }
+
+  /** A handler changed: show it on the LCD and send it to Matter. */
+  #statusChanged(handler) {
+    this.display?.show(handler);
+    this.matter?.sync(handler);
   }
 
   uuidFor(kind, port) {
@@ -107,8 +132,15 @@ export class GrovePiPlatform {
       stale.forEach((acc) => this.cached.delete(acc.UUID));
     }
 
+    const ids = entries.map((e) => `${e.kind}:${e.port}`);
+    if (lcd) {
+      ids.push('lcd:I2C');
+    }
+    this.matter?.keepOnly(ids);
+
     if (entries.length === 0 && !lcd) {
       this.log.warn('Nothing configured: add outputs, inputs, sensors, thermostats or the LCD.');
+      await this.#publishMatter();
       return;
     }
 
@@ -133,6 +165,18 @@ export class GrovePiPlatform {
       this.api.updatePlatformAccessories(updated);
     }
     this.controller?.start();
+    await this.#publishMatter();
+  }
+
+  async #publishMatter() {
+    if (!this.matter) {
+      return;
+    }
+    try {
+      await this.matter.publish(this.handlers);
+    } catch (error) {
+      this.log.error(`Matter: unable to publish the accessories: ${error.message}`);
+    }
   }
 
   async #setupGrovePi(entries, created, updated, pages) {
@@ -220,6 +264,7 @@ export class GrovePiPlatform {
       }
       handler.id = id;
       handler.name = entry.name;
+      handler.onStatusChange = () => this.#statusChanged(handler);
       this.handlers.push(handler);
       pages.push(handler);
     }
@@ -336,9 +381,8 @@ export class GrovePiPlatform {
     const accessory = this.#accessoryFor(entry, 'lcd', 'I2C', created, updated);
     const display = new LcdAccessory(this, accessory, entry, lcd);
     display.setPages(pages);
-    for (const page of pages) {
-      page.onStatusChange = () => display.show(page);
-    }
+    display.id = 'lcd:I2C';
+    display.onStatusChange = () => this.matter?.sync(display);
     await display.init();
     this.display = display;
     if (entry.wake && this.controller) {
@@ -365,6 +409,7 @@ export class GrovePiPlatform {
 
   async shutdown() {
     this.handlers.forEach((handler) => handler.dispose());
+    this.matter?.dispose();
     this.controller?.stop();
     await this.transport?.close?.();
     this.transport = null;

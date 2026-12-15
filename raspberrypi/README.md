@@ -5,7 +5,8 @@ le plugin Homebridge (paquet npm `homebridge-grovepi`).*
 
 Plugin [Homebridge](https://homebridge.io) qui expose les modules Grove branchés sur une carte
 **GrovePi+**, **GrovePi Zero** ou **GrovePi** (première version) posée sur un Raspberry Pi, pour
-les piloter depuis l'app Maison d'Apple. Le Raspberry Pi sert de pont (*bridge*) HomeKit.
+les piloter depuis l'app Maison d'Apple. Le Raspberry Pi sert de pont (*bridge*) HomeKit et,
+avec Homebridge 2, aussi de pont **Matter** (voir [Matter](#matter)).
 
 > **État :** réécriture complète, testée uniquement avec une carte simulée. Elle n'a pas
 > encore été essayée sur du vrai matériel.
@@ -55,7 +56,7 @@ piloté sans passer par le microcontrôleur de la GrovePi.
 |---|---|
 | Raspberry Pi | 3, 4 ou 5 (Zero 2 W avec la GrovePi Zero) |
 | Système | Raspberry Pi OS récent (Trixie, 32 ou 64 bits ; Bookworm fonctionne aussi) |
-| Homebridge | 2.x (1.8 et plus accepté) |
+| Homebridge | 2.x (1.8 et plus accepté, sans Matter) |
 | Node.js | 22.12+, 24 ou 26 (installé avec Homebridge) |
 | Firmware GrovePi | 1.4 conseillé ; 1.2.x et 1.3 fonctionnent, plus lentement |
 
@@ -153,6 +154,7 @@ et un bouton sur `A0` avec `"source": "digital"`.
 | `pollInterval` | `100` | Lecture des entrées numériques, en ms (20 à 1000) |
 | `analogInterval` | `1000` | Lecture des entrées analogiques et ultrasons, en ms |
 | `i2cBus` | `1` | Bus I²C (`/dev/i2c-<n>`) |
+| `matter` | `true` | Publier aussi les accessoires en Matter quand Matter est activé pour ce bridge (voir [Matter](#matter)). `false` pour ne les publier qu'en HomeKit |
 
 ### Sorties (`outputs`)
 
@@ -303,6 +305,70 @@ L'écran ne connaît pas les accents : « Éteint » s'affiche « Eteint ».
 Les accessoires sont identifiés par leur port : on peut les renommer dans la configuration sans
 perdre leur pièce ni les automatisations dans l'app Maison.
 
+## Matter
+
+Depuis Homebridge 2, un bridge peut publier ses accessoires en **Matter** en plus de HomeKit
+(ou à la place). Le plugin s'adapte tout seul : si Matter est activé pour le bridge qui le fait
+tourner, chaque accessoire GrovePi est aussi publié en Matter, avec le même comportement
+(auto-off, thermostat, écran...). Sinon, rien ne change. L'option `"matter": false` du plugin
+permet de ne jamais l'utiliser.
+
+Matter rend le pont utilisable avec d'autres applications que Maison (Google Home, Alexa,
+SmartThings, Home Assistant...), et plusieurs à la fois.
+
+### Activer Matter
+
+Dans `config.json`, ajouter un bloc `matter` au bridge :
+
+```json
+"bridge": {
+  "name": "Homebridge",
+  "username": "0E:11:22:33:44:55",
+  "port": 51826,
+  "pin": "031-45-154",
+  "matter": { "port": 5540 }
+}
+```
+
+Le plus simple est de faire tourner GrovePi dans un **bridge enfant** (*child bridge*) réservé
+à Matter, avec HomeKit coupé pour ce bridge : dans le bloc de la plateforme,
+
+```json
+"_bridge": {
+  "username": "0E:AA:BB:CC:DD:01",
+  "port": 51900,
+  "hap": { "enabled": false },
+  "matter": { "port": 5541 }
+}
+```
+
+Au démarrage, le journal de Homebridge affiche le **code d'appairage Matter** (« Manual Pairing
+Code ») et un QR code. Dans Maison : *Ajouter un accessoire › Plus d'options*, puis saisir le
+code. Apple demande un concentrateur domestique (HomePod ou Apple TV) pour les accessoires Matter.
+
+⚠️ Si le même bridge est publié en HomeKit **et** en Matter, n'ajouter que l'un des deux dans
+Maison, sinon chaque accessoire apparaît en double.
+
+### Correspondance
+
+| GrovePi | Appareil Matter |
+|---|---|
+| Sortie `switch`, `outlet` | Prise (On/Off Plug-in Unit) |
+| Sortie `lightbulb` | Lampe (On/Off Light) |
+| Sortie `dimmer` | Lampe à variateur (Dimmable Light) |
+| Sortie `fan` | Ventilateur (marche/arrêt) |
+| Entrée `contact` | Capteur de contact |
+| Entrée `leak` | Détecteur de fuite d'eau |
+| Entrée `motion`, `occupancy` | Capteur de présence (Occupancy Sensor) |
+| Entrée `button` | Bouton (Generic Switch) : appuis simple, double et long reconnus par le contrôleur Matter |
+| Capteur DHT | Capteur de température, avec l'humidité en sous-appareil |
+| Capteur `temperature`, `light` | Capteur de température, capteur de luminosité |
+| Thermostat | Thermostat en chauffage seul (arrêt / chauffage, consigne), humidité en sous-appareil, et en mode `push` un interrupteur « resynchro » |
+| Écran LCD | Lampe couleur (Extended Color Light) ; une température de blanc est convertie en couleur approchée |
+
+Une commande venue de Matter s'affiche aussi dans HomeKit, et inversement. Un accessoire retiré
+de la configuration est aussi retiré de Matter.
+
 ## Dépannage
 
 - **`Unable to open /dev/i2c-1`** : l'I²C n'est pas activé, ou l'utilisateur `homebridge` n'est
@@ -320,6 +386,9 @@ perdre leur pièce ni les automatisations dans l'app Maison.
   `"i2cBus": 3` dans la configuration (et `i2cdetect -y 3` pour vérifier).
 - **Un capteur DHT affiche « Ne répond pas »** : vérifier le type (`dht11` pour le bleu, `dht22`
   pour le blanc) et le port. Une lecture ratée de temps en temps est normale avec ces capteurs.
+- **`Matter: unable to publish the accessories`** : le serveur Matter du bridge n'a pas démarré ;
+  l'erreur exacte est plus haut dans le journal (port déjà utilisé, IPv6 désactivé...). Les
+  accessoires HomeKit ne sont pas touchés.
 - **`Unable to load the "i2c-bus" module`** : le module natif n'a pas été compilé ; installer
   `build-essential` puis réinstaller le plugin.
 
@@ -345,6 +414,7 @@ Le code est organisé ainsi :
 - `src/outputs.js` : sorties numériques et PWM
 - `src/accessories/thermostat-accessory.js` : régulation du thermostat
 - `src/platform.js` et `src/accessories/` : intégration Homebridge / HomeKit
+- `src/matter.js` : publication des mêmes accessoires en Matter (Homebridge 2)
 
 ## Licence
 

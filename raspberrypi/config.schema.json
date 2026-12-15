@@ -659,6 +659,12 @@
           }
         }
       },
+      "matter": {
+        "title": "Matter",
+        "type": "boolean",
+        "default": true,
+        "description": "Also expose the accessories over Matter when Matter is enabled for this bridge (Homebridge 2). Has no effect otherwise."
+      },
       "pollInterval": {
         "title": "Digital input polling interval (ms)",
         "type": "integer",
@@ -802,6 +808,7 @@
       "title": "Advanced",
       "expandable": true,
       "items": [
+        "matter",
         "pollInterval",
         "analogInterval",
         "i2cBus"

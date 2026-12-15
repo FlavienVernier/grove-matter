@@ -17,8 +17,10 @@ export class InputAccessory {
   #longTimer = null;
   #consumed = false;
   #lastEvent = null;
-  /** Called after each change, set by the platform (LCD). */
+  /** Called after each change, set by the platform (LCD, Matter). */
   onStatusChange = () => {};
+  /** Button only: called with true on each press and false on each release (Matter). */
+  onEdge = () => {};
 
   /**
    * @param {object} platform  the GrovePiPlatform (log, api)
@@ -103,8 +105,10 @@ export class InputAccessory {
       this.service.updateCharacteristic(this.kind.characteristic, this.kind.value(active));
       this.onStatusChange();
     } else if (active) {
+      this.onEdge(true);
       this.#pressed();
     } else {
+      this.onEdge(false);
       this.#released();
     }
   }

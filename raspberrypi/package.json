@@ -2,7 +2,7 @@
   "name": "homebridge-grovepi",
   "displayName": "GrovePi",
   "version": "1.0.0",
-  "description": "Homebridge plugin exposing the Grove modules of a GrovePi+, GrovePi Zero or GrovePi on a Raspberry Pi to Apple Home (relays, LEDs, buttons, sensors, LCD RGB Backlight).",
+  "description": "Homebridge plugin exposing the Grove modules of a GrovePi+, GrovePi Zero or GrovePi on a Raspberry Pi to Apple Home (relays, LEDs, buttons, sensors, LCD RGB Backlight), over HomeKit and Matter.",
   "type": "module",
   "main": "src/index.js",
   "files": [
@@ -27,6 +27,7 @@
   "keywords": [
     "homebridge-plugin",
     "homekit",
+    "matter",
     "grovepi",
     "grovepi+",
     "grovepi-zero",

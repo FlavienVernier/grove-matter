@@ -350,6 +350,8 @@ export function normalizeConfig(raw = {}) {
       i2cBus: intOr(raw.i2cBus, DEFAULTS.i2cBus, 0, 20, 'i2cBus', problems),
       pollInterval: intOr(raw.pollInterval, DEFAULTS.pollInterval, 20, 1000, 'pollInterval', problems),
       analogInterval: intOr(raw.analogInterval, DEFAULTS.analogInterval, 100, 60_000, 'analogInterval', problems),
+      // Matter is used when the bridge has it enabled, unless switched off here.
+      matter: raw.matter !== false,
       outputs,
       inputs,
       sensors,

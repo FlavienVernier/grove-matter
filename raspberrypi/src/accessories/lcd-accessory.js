@@ -31,6 +31,8 @@ export class LcdAccessory {
   #page = 0;
   /** @type {{name: string, statusText(t: object): string}[]} */
   #pages = [];
+  /** Called after each backlight change, set by the platform (Matter). */
+  onStatusChange = () => {};
 
   /**
    * @param {object} platform  the GrovePiPlatform (log, api)
@@ -102,6 +104,12 @@ export class LcdAccessory {
   async update(changes) {
     Object.assign(this.state, changes);
     this.accessory.context.saved = { ...this.state };
+    // Keep Apple Home in step when the change came from Matter or the ranger.
+    const names = { on: 'On', brightness: 'Brightness', hue: 'Hue', saturation: 'Saturation' };
+    for (const key of Object.keys(changes)) {
+      this.service.updateCharacteristic(this.Characteristic[names[key]], this.state[key]);
+    }
+    this.onStatusChange();
     try {
       await this.#applyBacklight();
     } catch (error) {
@@ -109,6 +117,12 @@ export class LcdAccessory {
       const { HapStatusError, HAPStatus } = this.platform.api.hap;
       throw new HapStatusError(HAPStatus.SERVICE_COMMUNICATION_FAILURE);
     }
+  }
+
+  /** A change made from a Matter controller. */
+  setFromMatter(changes) {
+    this.#cancelWake();
+    return this.update(changes);
   }
 
   #cancelWake() {

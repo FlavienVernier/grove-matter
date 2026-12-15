@@ -96,6 +96,8 @@ export class OutputAccessory {
       throw this.#failure(`switch ${on ? 'on' : 'off'}`, error);
     }
     this.log.info(`${this.entry.name}: ${on ? 'on' : 'off'}`);
+    // Also needed when the change came from Matter.
+    this.service.updateCharacteristic(this.Characteristic.On, on);
     this.#save();
     this.onStatusChange();
 
@@ -118,6 +120,8 @@ export class OutputAccessory {
     this.log.info(`${this.entry.name}: brightness ${brightness} %`);
     if (brightness <= 0) {
       this.service.updateCharacteristic(this.Characteristic.On, false);
+    } else {
+      this.service.updateCharacteristic(this.Characteristic.Brightness, brightness);
     }
     this.#save();
     this.onStatusChange();

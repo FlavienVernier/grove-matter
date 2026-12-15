@@ -1,61 +1,13 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 
 import * as hap from '@homebridge/hap-nodejs';
 
 import { GrovePiPlatform, thermistorToCelsius } from '../src/platform.js';
-import { PLATFORM_NAME, PLUGIN_NAME } from '../src/settings.js';
+import { PLATFORM_NAME } from '../src/settings.js';
 import { DOUBLE_PRESS_MS, LONG_PRESS_MS } from '../src/accessories/input-accessory.js';
 import { FakeI2c, noSleep, recordingLog } from './fake-i2c.js';
-
-/** Just enough of Homebridge's PlatformAccessory for the plugin. */
-class FakePlatformAccessory {
-  constructor(displayName, uuid) {
-    this.displayName = displayName;
-    this.UUID = uuid;
-    this.context = {};
-    this._associatedHAPAccessory = new hap.Accessory(displayName, uuid);
-  }
-
-  getService(type) {
-    return this._associatedHAPAccessory.getService(type);
-  }
-
-  getServiceById(type, subtype) {
-    return this._associatedHAPAccessory.getServiceById(type, subtype);
-  }
-
-  addService(...args) {
-    return this._associatedHAPAccessory.addService(...args);
-  }
-
-  removeService(service) {
-    this._associatedHAPAccessory.removeService(service);
-  }
-}
-
-class FakeApi extends EventEmitter {
-  hap = hap;
-  platformAccessory = FakePlatformAccessory;
-  registered = [];
-  unregistered = [];
-  updated = [];
-
-  registerPlatformAccessories(plugin, platform, accessories) {
-    assert.equal(plugin, PLUGIN_NAME);
-    assert.equal(platform, PLATFORM_NAME);
-    this.registered.push(...accessories);
-  }
-
-  unregisterPlatformAccessories(plugin, platform, accessories) {
-    this.unregistered.push(...accessories);
-  }
-
-  updatePlatformAccessories(accessories) {
-    this.updated.push(...accessories);
-  }
-}
+import { FakeApi } from './fake-homebridge.js';
 
 const { Service, Characteristic } = hap;
 

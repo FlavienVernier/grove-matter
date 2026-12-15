@@ -8,6 +8,9 @@ Le dépôt s'appelle désormais `grove-matter` ; le plugin vit dans le dossier `
 Le plugin passe de la PiFace Digital à la GrovePi. Le dépôt et le paquet s'appellent
 désormais `homebridge-grovepi` ; la plateforme s'appelle `GrovePi`.
 
+- Matter (Homebridge 2) : quand Matter est activé pour le bridge, chaque accessoire est aussi
+  publié en Matter (prises, lampes, variateur, ventilateur, capteurs, bouton, thermostat avec
+  resynchro, écran LCD en lampe couleur). Option `matter: false` pour ne garder que HomeKit.
 - Cartes GrovePi+, GrovePi Zero et GrovePi (même firmware), sur l'I²C du Raspberry Pi
   (module natif `i2c-bus`). Firmware 1.4 conseillé, 1.2.x et 1.3 acceptés.
 - Ports désignés comme sur la carte (`D4`, `A0`...) et vérifiés selon la carte.
