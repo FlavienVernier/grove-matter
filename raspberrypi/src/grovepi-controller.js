@@ -21,9 +21,11 @@ export class GrovePiController extends EventEmitter {
    * @param {number} options.pollInterval   ms between two reads of the digital inputs (the tick)
    * @param {{info: Function, warn: Function, error: Function, debug: Function}} options.log
    * @param {() => number} [options.now]    clock, for tests
+   * @param {{write: Function}} [options.journal] event journal
    */
-  constructor({ grovepi, pollInterval, log, now = () => Date.now() }) {
+  constructor({ grovepi, pollInterval, log, now = () => Date.now(), journal = { write() {} } }) {
     super();
+    this.journal = journal;
     this.grovepi = grovepi;
     this.pollInterval = pollInterval;
     this.log = log;
@@ -94,6 +96,7 @@ export class GrovePiController extends EventEmitter {
   #fail(reader, error) {
     if (!reader.failing) {
       this.log.error(`${reader.label}: unable to read: ${error.message}`);
+      this.journal.write('sensor', `${reader.label} : lecture impossible : ${error.message}`);
       reader.failing = true;
     } else {
       this.log.debug(`${reader.label}: ${error.message}`);
@@ -117,6 +120,7 @@ export class GrovePiController extends EventEmitter {
       }
       if (reader.failing) {
         this.log.info(`${reader.label}: reading again.`);
+        this.journal.write('sensor', `${reader.label} : lecture de nouveau possible.`);
         reader.failing = false;
       }
       this.#update(reader, value);

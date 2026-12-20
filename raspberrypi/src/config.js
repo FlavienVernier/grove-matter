@@ -32,6 +32,11 @@ export const DEFAULTS = Object.freeze({
   minOffTime: 30,
   wakeDistance: 10,
   wakeDuration: 30,
+  stoveCheck: 30,
+  stoveRise: 0.3,
+  journalMaxSize: 5,
+  journalFiles: 5,
+  journalTemperature: 5,
 });
 
 const isInt = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
@@ -258,6 +263,9 @@ function normalizeThermostat(raw, index, ctx) {
     pulse: numberOr(raw.pulse, DEFAULTS.pulse, 0.1, 60, `${label} pulse`, problems),
     minOnTime: numberOr(raw.minOnTime, DEFAULTS.minOnTime, 0, 1440, `${label} minOnTime`, problems),
     minOffTime: numberOr(raw.minOffTime, DEFAULTS.minOffTime, 0, 1440, `${label} minOffTime`, problems),
+    // Minutes after a start (or stop) when the temperature must have risen (or stopped rising); 0 = no check.
+    stoveCheck: numberOr(raw.stoveCheck, DEFAULTS.stoveCheck, 0, 1440, `${label} stoveCheck`, problems),
+    stoveRise: numberOr(raw.stoveRise, DEFAULTS.stoveRise, 0.1, 10, `${label} stoveRise`, problems),
     interval: numberOr(raw.interval, isDht ? DEFAULTS.sensorInterval : 5, isDht ? 3 : 1, 3600, `${label} interval`, problems),
     hysteresis: numberOr(raw.hysteresis, DEFAULTS.thermostatHysteresis, 0, 5, `${label} hysteresis`, problems),
     minTemperature,
@@ -270,6 +278,19 @@ function normalizeThermostat(raw, index, ctx) {
     used.set(port, name);
   }
   return entry;
+}
+
+/** Event journal (see journal.js). Enabled unless "enabled": false. */
+function normalizeJournal(raw, { problems }) {
+  raw = typeof raw === 'object' && raw !== null ? raw : {};
+  return {
+    enabled: raw.enabled !== false,
+    path: typeof raw.path === 'string' ? raw.path.trim() : '',
+    maxSize: numberOr(raw.maxSize, DEFAULTS.journalMaxSize, 0.1, 1000, 'journal maxSize', problems),
+    files: intOr(raw.files, DEFAULTS.journalFiles, 0, 100, 'journal files', problems),
+    temperatureInterval: numberOr(raw.temperatureInterval, DEFAULTS.journalTemperature, 0, 1440,
+      'journal temperatureInterval', problems),
+  };
 }
 
 function normalizeLcd(raw, { model, used, problems }) {
@@ -357,6 +378,7 @@ export function normalizeConfig(raw = {}) {
       sensors,
       thermostats,
       lcd: normalizeLcd(raw.lcd, ctx),
+      journal: normalizeJournal(raw.journal, ctx),
     },
     problems,
   };

@@ -22,6 +22,11 @@ désormais `homebridge-grovepi` ; la plateforme s'appelle `GrovePi`.
   chauffage à bouton poussoir : impulsion réglable, état supposé mémorisé, interrupteur de
   resynchronisation. Durées minimales de marche et d'arrêt (30 min par défaut) pour les
   poêles à granulés.
+- Journal des événements (`grovepi-events.log`) : demandes et leur source, décisions du
+  thermostat avec leur raison, chaque écriture de relais relue sur la carte (et réécrite si la
+  carte ne suit pas), erreurs et nouvelles tentatives I²C, températures, démarrages et arrêts
+  (arrêt brutal détecté). Contrôle du chauffage (`stoveCheck`) : alerte si la température ne
+  monte pas après un démarrage ou monte encore après un arrêt.
 - Écran LCD RGB Backlight (v1 à v5) : rétroéclairage piloté comme une lampe de couleur,
   affichage de l'état des accessoires, allumage temporaire par télémètre à ultrasons.
 - Repris de la version PiFace : plateforme Homebridge 2, interface de configuration,

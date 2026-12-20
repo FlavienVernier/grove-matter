@@ -535,6 +535,22 @@
               "maximum": 1440,
               "description": "Once stopped, the heater is not restarted before this time. 0: no minimum."
             },
+            "stoveCheck": {
+              "title": "Heater check after (minutes)",
+              "type": "number",
+              "default": 30,
+              "minimum": 0,
+              "maximum": 1440,
+              "description": "Minutes after a start (or stop) when the temperature must have risen (or stopped rising); a warning is written to the event journal otherwise. 0: no check."
+            },
+            "stoveRise": {
+              "title": "Expected rise (°C)",
+              "type": "number",
+              "default": 0.3,
+              "minimum": 0.1,
+              "maximum": 10,
+              "description": "Rise in temperature that proves the heater started."
+            },
             "minTemperature": {
               "title": "Minimum target (°C)",
               "type": "number",
@@ -656,6 +672,45 @@
             "condition": {
               "functionBody": "return model.lcd && model.lcd.enabled === true && !!model.lcd.wakePort;"
             }
+          }
+        }
+      },
+      "journal": {
+        "title": "Event journal",
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "title": "Write the event journal",
+            "type": "boolean",
+            "default": true,
+            "description": "Requests, thermostat decisions, relay writes with read-back, I2C errors, temperatures, start-ups and shutdowns, in a text file."
+          },
+          "path": {
+            "title": "File",
+            "type": "string",
+            "placeholder": "<Homebridge storage>/grovepi-events.log"
+          },
+          "maxSize": {
+            "title": "Maximum size (MB)",
+            "type": "number",
+            "default": 5,
+            "minimum": 0.1,
+            "maximum": 1000
+          },
+          "files": {
+            "title": "Old files kept",
+            "type": "integer",
+            "default": 5,
+            "minimum": 0,
+            "maximum": 100
+          },
+          "temperatureInterval": {
+            "title": "Temperature every (minutes)",
+            "type": "number",
+            "default": 5,
+            "minimum": 0,
+            "maximum": 1440,
+            "description": "0: only with the decisions."
           }
         }
       },
@@ -783,7 +838,9 @@
             "thermostats[].minOffTime",
             "thermostats[].minTemperature",
             "thermostats[].maxTemperature",
-            "thermostats[].interval"
+            "thermostats[].interval",
+            "thermostats[].stoveCheck",
+            "thermostats[].stoveRise"
           ]
         }
       ]
@@ -801,6 +858,18 @@
         "lcd.wakePort",
         "lcd.wakeDistance",
         "lcd.wakeDuration"
+      ]
+    },
+    {
+      "type": "fieldset",
+      "title": "Event journal",
+      "expandable": true,
+      "items": [
+        "journal.enabled",
+        "journal.path",
+        "journal.maxSize",
+        "journal.files",
+        "journal.temperatureInterval"
       ]
     },
     {

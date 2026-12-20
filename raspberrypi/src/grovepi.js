@@ -13,6 +13,24 @@ export const CMD = Object.freeze({
   DHT_READ: 40,
 });
 
+const CMD_NAMES = Object.freeze(Object.fromEntries(Object.entries(CMD).map(([name, code]) => [code, name])));
+
+/** "DIGITAL_WRITE D4 1" for the journal. */
+function describe(cmd, pin, v1) {
+  const name = CMD_NAMES[cmd] ?? `cmd ${cmd}`;
+  if (cmd === CMD.VERSION) {
+    return name;
+  }
+  if (cmd === CMD.ANALOG_READ) {
+    return `${name} A${pin}`;
+  }
+  return cmd === CMD.DIGITAL_WRITE || cmd === CMD.ANALOG_WRITE || cmd === CMD.PIN_MODE
+    ? `${name} D${pin} ${v1}` : `${name} D${pin}`;
+}
+
+/** A command slower than this is written to the journal (ms). */
+const SLOW_COMMAND = 500;
+
 /** Reply of firmware 1.4 while it has not processed the command yet. */
 export const NOT_READY = 23;
 
@@ -54,9 +72,13 @@ export class GrovePi {
    * @param {SerialQueue} [options.queue]
    * @param {(ms: number) => Promise<void>} [options.sleep]
    * @param {number} [options.timeout] ms to wait for an answer
+   * @param {{write(category: string, message: string): void}} [options.journal] event journal
    */
-  constructor(bus, { address = GROVEPI_ADDRESS, queue = new SerialQueue(), sleep = realSleep, timeout = 1500 } = {}) {
+  constructor(bus, {
+    address = GROVEPI_ADDRESS, queue = new SerialQueue(), sleep = realSleep, timeout = 1500, journal = { write() {} },
+  } = {}) {
     this.bus = bus;
+    this.journal = journal;
     this.address = address;
     this.queue = queue;
     this.sleep = sleep;
@@ -88,12 +110,16 @@ export class GrovePi {
   async #write(block) {
     const buffer = Buffer.from(block.map((v) => v & 0xff));
     let lastError;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await this.bus.write(this.address, buffer);
+        if (attempt > 1) {
+          this.journal.write('i2c', `${describe(...block)} : envoyé à la tentative ${attempt}/3.`);
+        }
         return;
       } catch (error) {
         lastError = error;
+        this.journal.write('i2c', `${describe(...block)} : échec d'écriture I2C (tentative ${attempt}/3) : ${error.message}`);
         await this.sleep(3);
       }
     }
@@ -131,28 +157,43 @@ export class GrovePi {
    */
   command(cmd, pin = 0, v1 = 0, v2 = 0, replyLength = 0) {
     return this.queue.run(async () => {
-      await this.#write([cmd, pin, v1, v2]);
-      if (this.legacy) {
-        await this.sleep(LEGACY_DELAY[cmd] ?? LEGACY_DELAY.default);
-        if (replyLength === 0) {
-          return null;
+      const start = Date.now();
+      try {
+        return await this.#command(cmd, pin, v1, v2, replyLength);
+      } catch (error) {
+        this.journal.write('i2c', `${describe(cmd, pin, v1)} : commande en échec après ${Date.now() - start} ms : ${error.message}`);
+        throw error;
+      } finally {
+        const elapsed = Date.now() - start;
+        if (elapsed > SLOW_COMMAND && cmd !== CMD.DHT_READ) {
+          this.journal.write('i2c', `${describe(cmd, pin, v1)} : réponse lente (${elapsed} ms).`);
         }
-        if (cmd === CMD.DIGITAL_READ) {
-          // Old firmware answers the bare value.
-          return this.bus.read(this.address, 1);
-        }
-        const rx = await this.bus.read(this.address, replyLength + 1);
-        return rx.subarray(1);
       }
-      await this.sleep(2);
+    });
+  }
+
+  async #command(cmd, pin, v1, v2, replyLength) {
+    await this.#write([cmd, pin, v1, v2]);
+    if (this.legacy) {
+      await this.sleep(LEGACY_DELAY[cmd] ?? LEGACY_DELAY.default);
       if (replyLength === 0) {
-        // Wait until the command is processed: a command sent before that is dropped.
-        await this.#poll(1, (rx) => rx[0] !== NOT_READY);
         return null;
       }
-      const rx = await this.#poll(replyLength + 1, (r) => r[0] === cmd && r.length >= replyLength + 1);
+      if (cmd === CMD.DIGITAL_READ) {
+        // Old firmware answers the bare value.
+        return this.bus.read(this.address, 1);
+      }
+      const rx = await this.bus.read(this.address, replyLength + 1);
       return rx.subarray(1);
-    });
+    }
+    await this.sleep(2);
+    if (replyLength === 0) {
+      // Wait until the command is processed: a command sent before that is dropped.
+      await this.#poll(1, (rx) => rx[0] !== NOT_READY);
+      return null;
+    }
+    const rx = await this.#poll(replyLength + 1, (r) => r[0] === cmd && r.length >= replyLength + 1);
+    return rx.subarray(1);
   }
 
   /** @param {'input'|'output'} mode */

@@ -7,9 +7,10 @@ import { normalizeConfig } from './config.js';
 import { GrovePi } from './grovepi.js';
 import { GrovePiController, thresholdMap } from './grovepi-controller.js';
 import { openI2c } from './i2c.js';
+import { createJournal } from './journal.js';
 import { MatterBridge } from './matter.js';
 import { RgbLcd } from './lcd.js';
-import { DigitalOutput, PwmOutput } from './outputs.js';
+import { DigitalOutput, PwmOutput, writeChecked } from './outputs.js';
 import { sleep } from './serial-queue.js';
 import { MODELS, PLATFORM_NAME, PLUGIN_NAME, analogChannel, digitalPin } from './settings.js';
 
@@ -50,8 +51,20 @@ export class GrovePiPlatform {
 
     const { config, problems } = normalizeConfig(rawConfig ?? {});
     this.config = config;
+    this.journal = createJournal(config.journal, api, log);
+    this.journal.start(`homebridge-grovepi, ${MODELS[config.model].label}, bus I2C ${config.i2cBus}`);
+    if (this.journal.enabled) {
+      this.log.info(`Event journal: ${this.journal.file}`);
+    }
     for (const problem of problems) {
       this.log.warn(problem);
+      this.journal.write('config', problem);
+    }
+    for (const t of config.thermostats) {
+      this.journal.write('config', `thermostat "${t.name}" : capteur ${t.sensorType} sur ${t.ports.sensor}, relais ${t.ports.heater} `
+        + `en mode ${t.heaterMode}${t.heaterMode === 'push' ? ` (appui ${t.pulse} s)` : ''}, hystérésis ${t.hysteresis} °C, `
+        + `marche min ${t.minOnTime} min, repos min ${t.minOffTime} min, contrôle du poêle `
+        + `${t.stoveCheck > 0 ? `après ${t.stoveCheck} min (+${t.stoveRise} °C)` : 'désactivé'}, lecture toutes les ${t.interval} s.`);
     }
 
     // Homebridge 2 defines api.matter when Matter is enabled for this bridge.
@@ -69,7 +82,10 @@ export class GrovePiPlatform {
     this.ready = new Promise((resolve) => {
       api.on('didFinishLaunching', () => {
         this.setup()
-          .catch((error) => this.log.error(`GrovePi setup failed: ${error.message}`))
+          .catch((error) => {
+            this.log.error(`GrovePi setup failed: ${error.message}`);
+            this.journal.write('error', `échec de l'initialisation : ${error.message}`);
+          })
           .finally(resolve);
       });
     });
@@ -181,12 +197,14 @@ export class GrovePiPlatform {
 
   async #setupGrovePi(entries, created, updated, pages) {
     const { model, pollInterval, analogInterval } = this.config;
-    const grovepi = new GrovePi(this.transport, { sleep: GrovePiPlatform.sleep });
+    const grovepi = new GrovePi(this.transport, { sleep: GrovePiPlatform.sleep, journal: this.journal });
     try {
       const version = await grovepi.init();
       this.log.info(`${MODELS[model].label} found, firmware ${version}.`);
+      this.journal.write('board', `${MODELS[model].label} trouvée, firmware ${version}.`);
     } catch (error) {
       this.log.error(error.message);
+      this.journal.write('error', `carte GrovePi absente : ${error.message}`);
       this.log.warn('The GrovePi accessories are kept but will not work until the board answers.');
       return;
     }
@@ -197,7 +215,7 @@ export class GrovePiPlatform {
       );
     }
 
-    const controller = new GrovePiController({ grovepi, pollInterval, log: this.log });
+    const controller = new GrovePiController({ grovepi, pollInterval, log: this.log, journal: this.journal });
     this.controller = controller;
     const later = [];
 
@@ -210,7 +228,7 @@ export class GrovePiPlatform {
         if (entry.kind === 'output') {
           const output = entry.type === 'dimmer'
             ? new PwmOutput(grovepi, entry.port, accessory.context.saved)
-            : new DigitalOutput(grovepi, entry.port);
+            : new DigitalOutput(grovepi, entry.port, { journal: this.journal, label: entry.name });
           await output.init();
           handler = new OutputAccessory(this, accessory, entry, output);
           await handler.init();
@@ -255,6 +273,7 @@ export class GrovePiPlatform {
         }
       } catch (error) {
         this.log.error(`${entry.name}: unable to set up port ${entry.port}: ${error.message}`);
+        this.journal.write('error', `${entry.name} : impossible de préparer le port ${entry.port} : ${error.message}`);
         // Do not publish a new accessory without services; a cached one is kept as it is.
         if (created.includes(accessory)) {
           created.splice(created.indexOf(accessory), 1);
@@ -281,10 +300,14 @@ export class GrovePiPlatform {
       if (part === 'temperature') {
         handler?.onReading(value);
       } else if (part === 'button') {
+        this.journal.write('input', `${handler?.name} : bouton ${value ? 'appuyé' : 'relâché'}.`);
         if (value === true) {
           handler?.toggle();
         }
       } else {
+        if (kind === 'input') {
+          this.journal.write('input', `${handler?.name} : ${value ? 'actif' : 'inactif'}.`);
+        }
         handler?.onChange(value);
       }
     });
@@ -303,14 +326,15 @@ export class GrovePiPlatform {
         await grovepi.pinMode(pin, 'output');
       }
     }
+    const checked = { journal: this.journal, label: `${entry.name} (relais)` };
     const handler = new ThermostatAccessory(this, accessory, entry, {
-      setHeater: (on) => grovepi.digitalWrite(heater, on),
+      setHeater: (on) => writeChecked(grovepi, heater, on, checked),
       pulse: async () => {
-        await grovepi.digitalWrite(heater, true);
+        await writeChecked(grovepi, heater, true, checked);
         try {
           await GrovePiPlatform.sleep(entry.pulse * 1000);
         } finally {
-          await grovepi.digitalWrite(heater, false);
+          await writeChecked(grovepi, heater, false, checked);
         }
       },
       setLeds: async (on) => {
@@ -408,6 +432,7 @@ export class GrovePiPlatform {
   }
 
   async shutdown() {
+    this.journal.stop();
     this.handlers.forEach((handler) => handler.dispose());
     this.matter?.dispose();
     this.controller?.stop();

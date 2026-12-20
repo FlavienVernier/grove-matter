@@ -243,6 +243,8 @@ Exemple avec une GrovePi+, un DHT11, le relais, un bouton, une LED verte et une 
 | `minOffTime` | `30` | Durée minimale d'arrêt, en minutes : une fois arrêté, le chauffage n'est pas relancé avant ce délai. 0 = pas de minimum |
 | `minTemperature` / `maxTemperature` | `10` / `30` | Plage de consigne proposée dans Maison |
 | `interval` | `30` s (DHT), `5` s sinon | Intervalle de lecture de la température |
+| `stoveCheck` | `30` | Contrôle du chauffage, en minutes : ce délai après un démarrage, la température doit avoir monté de `stoveRise` ; après un arrêt, elle ne doit plus monter. Sinon une alerte est écrite dans le [journal des événements](#journal-des-événements). 0 = pas de contrôle |
+| `stoveRise` | `0.3` | Hausse de température (°C) qui prouve que le chauffage a démarré |
 
 Les durées minimales protègent les chauffages à cycles longs, comme un poêle à granulés
 (résistance d'allumage, cycle d'extinction) : par exemple, avec une consigne de 20 °C, un delta de
@@ -368,6 +370,74 @@ Maison, sinon chaque accessoire apparaît en double.
 
 Une commande venue de Matter s'affiche aussi dans HomeKit, et inversement. Un accessoire retiré
 de la configuration est aussi retiré de Matter.
+
+## Journal des événements
+
+Le plugin écrit tout ce qui se passe dans un fichier texte, une ligne par événement, pour
+pouvoir comprendre après coup pourquoi le chauffage ne s'est pas allumé (ou pas arrêté) :
+relais qui colle, bug du programme, ou poêle qui n'a pas réagi.
+
+Par défaut le fichier est `grovepi-events.log` dans le dossier de Homebridge
+(`/var/lib/homebridge/grovepi-events.log` avec l'image Homebridge). Pour le suivre en direct :
+
+```sh
+tail -f /var/lib/homebridge/grovepi-events.log
+# ou seulement les alertes et les erreurs :
+grep -E "ALERTE|ERREUR" /var/lib/homebridge/grovepi-events.log*
+```
+
+Exemple (poêle en mode `push`) :
+
+```text
+2026-12-20 08:00:00.000 +01:00 DEMANDE   Poêle : thermostat MARCHE demandé (HomeKit).
+2026-12-20 08:00:00.010 +01:00 DECISION  Poêle : DÉMARRER le chauffage : 18 °C < 19.5 °C (consigne - hystérésis).
+2026-12-20 08:00:00.011 +01:00 RELAIS    Poêle : appui de 1 s sur le bouton du chauffage pour le démarrer.
+2026-12-20 08:00:00.030 +01:00 RELAIS    Poêle (relais) : D4 <- 1, relu 1 (ok)
+2026-12-20 08:00:01.050 +01:00 RELAIS    Poêle (relais) : D4 <- 0, relu 0 (ok)
+2026-12-20 08:30:00.000 +01:00 ALERTE    Poêle : seulement +0 °C en 30 min depuis le démarrage (18 -> 18 °C) : le chauffage ne semble pas avoir démarré. [...]
+```
+
+| Catégorie | Ce qui est noté |
+|---|---|
+| `DEMARRAGE` / `ARRET` | Démarrage et arrêt propre du plugin, état restauré, durée depuis le démarrage du Raspberry Pi. Une `ALERTE` signale un arrêt brutal précédent (plantage, coupure de courant) |
+| `CONFIG` | Réglages de chaque thermostat, erreurs de configuration |
+| `CARTE` | GrovePi trouvée (firmware) ou absente |
+| `DEMANDE` | Chaque demande et sa source : `HomeKit`, `Matter`, `bouton`, auto-off, resynchro |
+| `DECISION` | Chaque décision du thermostat avec sa raison (température, consigne, hystérésis), y compris les démarrages ou arrêts différés par `minOnTime` / `minOffTime` |
+| `RELAIS` | Chaque écriture sur un relais, **relue sur la carte** juste après (`relu 1 (ok)`) |
+| `TEMP` | Température, consigne et état, toutes les `temperatureInterval` minutes |
+| `CAPTEUR` / `ENTREE` | Capteur qui ne répond plus ou qui revient, appuis sur le bouton, entrées |
+| `I2C` | Erreurs I²C, nouvelles tentatives, commandes lentes ou en échec |
+| `CONTROLE` / `ALERTE` | Contrôle du chauffage (`stoveCheck`) : la température a-t-elle monté après un démarrage, ou cessé de monter après un arrêt ? |
+| `ERREUR` | Toute commande qui a échoué |
+
+Comment lire le journal quand le chauffage ne s'est pas allumé :
+
+- **Pas de ligne `DECISION ... DÉMARRER`** au moment voulu : c'est le programme (ou ses réglages :
+  consigne, hystérésis, durée minimale de repos, thermostat à l'arrêt, température inconnue).
+  La raison de chaque décision est écrite sur la ligne.
+- **`DECISION` présente mais `ERREUR` ou `I2C` à la place des lignes `RELAIS ... (ok)`** : la commande
+  n'est pas arrivée à la carte (I²C, carte GrovePi).
+- **`RELAIS ... relu 1 (ok)` puis `ALERTE ... ne semble pas avoir démarré`** : la GrovePi a bien
+  alimenté le relais ; c'est le contact du relais ou le poêle (allumage, granulés, erreur affichée sur
+  le poêle). La relecture voit la sortie de la GrovePi, pas le contact du relais : pour distinguer un
+  contact qui colle d'un poêle en défaut, regarder si le relais « claque » et si son voyant s'allume,
+  ou ajouter un retour (voir plus bas).
+- **`ALERTE ... la température monte encore` après un arrêt** : le poêle tourne peut-être toujours
+  (appui non pris en compte, contact collé). En mode `push`, utiliser ensuite la resynchro.
+
+Réglages (section `journal`, tous facultatifs) :
+
+| Champ | Défaut | Description |
+|---|---|---|
+| `enabled` | `true` | `false` pour ne pas écrire de journal |
+| `path` | `<dossier Homebridge>/grovepi-events.log` | Chemin du fichier |
+| `maxSize` | `5` | Taille maximale en Mo ; le fichier est alors renommé en `.1` (l'ancien `.1` en `.2`, etc.) |
+| `files` | `5` | Nombre d'anciens fichiers gardés |
+| `temperatureInterval` | `5` | Une ligne `TEMP` toutes les N minutes ; 0 = seulement avec les décisions |
+
+Les lignes sont écrites tout de suite sur la carte SD, pour rester lisibles après une coupure
+de courant. Avec les réglages par défaut le journal occupe au plus 30 Mo.
 
 ## Dépannage
 

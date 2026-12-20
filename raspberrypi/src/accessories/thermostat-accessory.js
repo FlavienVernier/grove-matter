@@ -23,6 +23,12 @@
  * plugin remembers the state it assumes (kept across restarts), and a
  * "resync" switch in Apple Home inverts that assumed state when it no
  * longer matches the heater (someone pressed its button by hand...).
+ *
+ * Everything is written to the event journal (requests, decisions and their
+ * reasons, relay writes, temperatures). The "stove check" compares the
+ * temperature `stoveCheck` minutes after a start (it must have risen by
+ * `stoveRise`) or after a stop (it must no longer be rising), to tell a
+ * heater that did not react from a program that did not ask.
  */
 export class ThermostatAccessory {
   /** Called after each change, set by the platform (LCD). */
@@ -34,6 +40,10 @@ export class ThermostatAccessory {
   #resyncTimer = null;
   #waitTimer = null;
   #waitUntil = 0;
+  #temperatureTimer = null;
+  #checkTimer = null;
+  /** Temperature check after a start or a stop: {heating, since, temperature, done} */
+  #check = null;
 
   /**
    * @param {object} platform  the GrovePiPlatform (log, api)
@@ -49,6 +59,8 @@ export class ThermostatAccessory {
     const C = Characteristic;
     this.platform = platform;
     this.log = platform.log;
+    this.journal = platform.journal;
+    this.temperatureInterval = (platform.config?.journal?.temperatureInterval ?? 5) * 60_000;
     this.accessory = accessory;
     this.entry = entry;
     this.io = io;
@@ -77,14 +89,14 @@ export class ThermostatAccessory {
     this.service.getCharacteristic(C.TargetHeatingCoolingState)
       .setProps({ validValues: [OFF, HEAT] })
       .onGet(() => (this.on ? HEAT : OFF))
-      .onSet((value) => this.setOn(value === HEAT));
+      .onSet((value) => this.setOn(value === HEAT, 'HomeKit'));
     this.service.getCharacteristic(C.CurrentHeatingCoolingState)
       .setProps({ validValues: [C.CurrentHeatingCoolingState.OFF, C.CurrentHeatingCoolingState.HEAT] })
       .onGet(() => this.#currentState());
     this.service.getCharacteristic(C.TargetTemperature)
       .setProps({ minValue: entry.minTemperature, maxValue: entry.maxTemperature, minStep: 0.5 })
       .onGet(() => this.target)
-      .onSet((value) => this.setTarget(Number(value)));
+      .onSet((value) => this.setTarget(Number(value), 'HomeKit'));
     this.service.getCharacteristic(C.CurrentTemperature)
       .setProps({ minValue: -40, maxValue: 100 })
       .onGet(() => {
@@ -112,7 +124,7 @@ export class ThermostatAccessory {
         .onGet(() => false)
         .onSet((value) => {
           if (value) {
-            this.resync();
+            this.resync('HomeKit');
           }
         });
     } else if (resync) {
@@ -136,8 +148,21 @@ export class ThermostatAccessory {
     this.accessory.context.saved = { on: this.on, target: this.target, since: this.since, ...(this.push ? { heating: this.heating } : {}) };
   }
 
+  /** "Poêle : 19.5 °C, consigne 20 °C ±0.5, thermostat marche, chauffe oui" */
+  #state() {
+    const temperature = Number.isFinite(this.reading?.temperature) ? `${this.reading.temperature} °C` : 'température inconnue';
+    return `${temperature}, consigne ${this.target} °C ±${this.entry.hysteresis}, thermostat ${this.on ? 'marche' : 'arrêt'}, `
+      + `chauffe ${this.heating ? 'oui' : 'non'}${this.push ? ' (supposé)' : ''}`;
+  }
+
+  #journal(category, message) {
+    this.journal.write(category, `${this.entry.name} : ${message}`);
+  }
+
   async init(reading) {
     this.reading = reading ?? null;
+    this.#journal('start', `état restauré : ${this.#state()}, mode ${this.push ? `bouton poussoir (appui ${this.entry.pulse} s)` : 'marche/arrêt'}, `
+      + `dernier changement ${this.since ? new Date(this.since).toLocaleString('fr-FR') : 'inconnu'}.`);
     await this.#serial(async () => {
       await this.io.setLeds(this.on);
       if (this.push) {
@@ -149,6 +174,11 @@ export class ThermostatAccessory {
       }
     });
     this.#push();
+    if (this.journal.enabled && this.temperatureInterval > 0) {
+      this.#logTemperature();
+      this.#temperatureTimer = setInterval(() => this.#logTemperature(), this.temperatureInterval);
+      this.#temperatureTimer.unref?.();
+    }
   }
 
   #push() {
@@ -169,44 +199,113 @@ export class ThermostatAccessory {
   /** Decide whether to heat, and switch the relay if needed. */
   async #regulate(force = false) {
     let heating = this.heating;
+    let reason;
     const temperature = this.reading?.temperature;
+    const { hysteresis } = this.entry;
     const mustStop = !this.on || !Number.isFinite(temperature);
-    if (mustStop) {
+    if (!this.on) {
       heating = false;
-    } else if (temperature < this.target - this.entry.hysteresis) {
+      reason = 'thermostat à l\'arrêt';
+    } else if (!Number.isFinite(temperature)) {
+      heating = false;
+      reason = 'température inconnue (sécurité)';
+    } else if (temperature < this.target - hysteresis) {
       heating = true;
-    } else if (temperature > this.target + this.entry.hysteresis) {
+      reason = `${temperature} °C < ${this.target - hysteresis} °C (consigne - hystérésis)`;
+    } else if (temperature > this.target + hysteresis) {
       heating = false;
+      reason = `${temperature} °C > ${this.target + hysteresis} °C (consigne + hystérésis)`;
+    } else {
+      reason = `${temperature} °C dans la plage ${this.target - hysteresis}..${this.target + hysteresis} °C`;
     }
     if (heating !== this.heating && !mustStop) {
       const minutes = this.heating ? this.entry.minOnTime : this.entry.minOffTime;
       const until = this.since + minutes * 60_000;
       if (Date.now() < until) {
-        this.#waitFor(until, heating);
+        this.#waitFor(until, heating, reason);
         heating = this.heating;
       }
     }
     if (heating === this.heating && (!force || this.push)) {
       return;
     }
+    const change = heating !== this.heating;
+    if (change) {
+      this.#journal('decision', `${heating ? 'DÉMARRER' : 'ARRÊTER'} le chauffage : ${reason}.`);
+    } else {
+      this.#journal('decision', `relais remis à ${heating ? 'marche' : 'arrêt'} au démarrage : ${reason}.`);
+    }
     if (this.push) {
+      this.#journal('relay', `appui de ${this.entry.pulse} s sur le bouton du chauffage ${heating ? 'pour le démarrer' : 'pour l\'arrêter'}.`);
       await this.io.pulse();
     } else {
       await this.io.setHeater(heating);
     }
-    if (heating !== this.heating) {
+    if (change) {
       this.log.info(`${this.entry.name}: heating ${heating ? 'on' : 'off'}`
         + `${Number.isFinite(temperature) ? ` (${temperature} °C, target ${this.target} °C)` : ''}`);
-    }
-    if (heating !== this.heating) {
       this.since = Date.now();
+      this.#startCheck(heating, temperature);
     }
     this.heating = heating;
     this.#save();
   }
 
+  #startCheck(heating, temperature) {
+    clearTimeout(this.#checkTimer);
+    this.#check = null;
+    if (!Number.isFinite(temperature) || this.entry.stoveCheck <= 0) {
+      return;
+    }
+    this.#check = { heating, since: this.since, temperature, done: false };
+    // A timer, not the readings: a temperature that does not move sends no reading.
+    this.#checkTimer = setTimeout(() => this.#stoveCheck(), this.entry.stoveCheck * 60_000);
+    this.#checkTimer.unref?.();
+  }
+
+  /**
+   * After a start the temperature must rise; after a stop it must stop
+   * rising. Otherwise the heater did not follow the command (relay contact,
+   * button press not taken, heater fault...), which goes to the journal.
+   */
+  #stoveCheck() {
+    const check = this.#check;
+    const temperature = this.reading?.temperature;
+    if (!check || check.done || check.heating !== this.heating) {
+      return;
+    }
+    check.done = true;
+    const minutes = (Date.now() - check.since) / 60_000;
+    if (!Number.isFinite(temperature)) {
+      this.#journal('check', `contrôle impossible ${Math.round(minutes)} min après le ${check.heating ? 'démarrage' : 'arrêt'} : température inconnue.`);
+      return;
+    }
+    const delta = Math.round((temperature - check.temperature) * 10) / 10;
+    const elapsed = Math.round(minutes);
+    const signed = `${delta >= 0 ? '+' : ''}${delta} °C`;
+    if (check.heating) {
+      if (delta >= this.entry.stoveRise) {
+        this.#journal('check', `${signed} en ${elapsed} min depuis le démarrage : le chauffage a bien démarré.`);
+      } else {
+        const message = `seulement ${signed} en ${elapsed} min depuis le démarrage (${check.temperature} -> ${temperature} °C) : `
+          + 'le chauffage ne semble pas avoir démarré. Le programme a bien envoyé la commande (voir les lignes RELAIS) : '
+          + 'vérifier le relais (contact) et le poêle (allumage, granulés, erreur affichée).';
+        this.#journal('warning', message);
+        this.log.warn(`${this.entry.name}: temperature did not rise ${elapsed} min after starting the heater (${signed}).`);
+      }
+    } else if (delta >= this.entry.stoveRise) {
+      const message = `${signed} en ${elapsed} min depuis l'arrêt (${check.temperature} -> ${temperature} °C) : `
+        + 'la température monte encore, le chauffage tourne peut-être toujours. Le programme a bien envoyé la commande '
+        + '(voir les lignes RELAIS) : vérifier le relais (contact collé ?) et le poêle.';
+      this.#journal('warning', message);
+      this.log.warn(`${this.entry.name}: temperature still rising ${elapsed} min after stopping the heater (${signed}).`);
+    } else {
+      this.#journal('check', `${signed} en ${elapsed} min depuis l'arrêt : le chauffage s'est bien arrêté.`);
+    }
+  }
+
   /** Regulate again once the minimum run or rest time is over. */
-  #waitFor(until, wanted) {
+  #waitFor(until, wanted, reason) {
     if (this.#waitTimer && this.#waitUntil === until) {
       return;
     }
@@ -215,10 +314,13 @@ export class ThermostatAccessory {
     const minutes = Math.ceil((until - Date.now()) / 60_000);
     this.log.info(`${this.entry.name}: heater will ${wanted ? 'start' : 'stop'} in ${minutes} min at the latest `
       + `(minimum ${this.heating ? 'run' : 'rest'} time).`);
+    this.#journal('decision', `${wanted ? 'démarrage' : 'arrêt'} voulu (${reason}) mais différé de ${minutes} min : `
+      + `durée minimale de ${this.heating ? 'marche' : 'repos'} (${this.heating ? this.entry.minOnTime : this.entry.minOffTime} min).`);
     this.#waitTimer = setTimeout(() => {
       this.#waitTimer = null;
+      this.#journal('decision', 'fin de la durée minimale, nouvelle décision.');
       this.#serial(() => this.#regulate())
-        .catch((error) => this.log.error(`${this.entry.name}: ${error.message}`))
+        .catch((error) => this.#error(error))
         .finally(() => this.#push());
     }, until - Date.now());
     this.#waitTimer.unref?.();
@@ -229,7 +331,7 @@ export class ThermostatAccessory {
    * assumed state without pressing its button, then regulate again
    * (which presses it if the heater must change).
    */
-  resync() {
+  resync(source = 'programme') {
     clearTimeout(this.#resyncTimer);
     // The switch only acts as a button: it turns itself off.
     this.#resyncTimer = setTimeout(() => {
@@ -239,24 +341,34 @@ export class ThermostatAccessory {
       this.heating = !this.heating;
       // We do not know when the heater really changed: no minimum time applies.
       this.since = 0;
+      this.#check = null;
+      clearTimeout(this.#checkTimer);
       this.#save();
+      this.#journal('request', `resynchro (${source}) : le chauffage ne correspondait pas à l'état supposé, `
+        + `il est maintenant supposé ${this.heating ? 'en marche' : 'à l\'arrêt'}.`);
       this.log.warn(`${this.entry.name}: heater now assumed ${this.heating ? 'on' : 'off'} (resync).`);
       await this.#regulate();
     })
-      .catch((error) => this.log.error(`${this.entry.name}: ${error.message}`))
+      .catch((error) => this.#error(error))
       .finally(() => this.#push());
   }
 
-  #failure(error) {
+  #error(error) {
     this.log.error(`${this.entry.name}: ${error.message}`);
+    this.#journal('error', `${error.message} (état : ${this.#state()}).`);
+  }
+
+  #failure(error) {
+    this.#error(error);
     const { HapStatusError, HAPStatus } = this.platform.api.hap;
     return new HapStatusError(HAPStatus.SERVICE_COMMUNICATION_FAILURE);
   }
 
   /** Thermostat on (Heat mode) or off. */
-  async setOn(on) {
+  async setOn(on, source = 'programme') {
     try {
       await this.#serial(async () => {
+        this.#journal('request', `thermostat ${on ? 'MARCHE' : 'ARRÊT'} demandé (${source}).`);
         this.on = on;
         this.#save();
         this.log.info(`${this.entry.name}: thermostat ${on ? 'on' : 'off'}`);
@@ -271,12 +383,13 @@ export class ThermostatAccessory {
   }
 
   toggle() {
-    return this.setOn(!this.on).catch(() => {});
+    return this.setOn(!this.on, 'bouton').catch(() => {});
   }
 
-  async setTarget(target) {
+  async setTarget(target, source = 'programme') {
     try {
       await this.#serial(async () => {
+        this.#journal('request', `consigne ${this.target} -> ${target} °C (${source}).`);
         this.target = target;
         this.#save();
         await this.#regulate();
@@ -290,12 +403,25 @@ export class ThermostatAccessory {
 
   /** New temperature reading, or null when the sensor stopped answering. */
   async onReading(reading) {
+    const lost = !reading && this.reading;
+    const back = reading && !this.reading;
     this.reading = reading;
     if (!reading) {
       this.log.warn(`${this.entry.name}: no temperature, heating stopped for safety.`);
+      if (lost) {
+        this.#journal('sensor', 'plus de température (3 lectures en échec) : chauffage arrêté par sécurité.');
+      }
+    } else if (back) {
+      this.#journal('sensor', `température de nouveau disponible : ${reading.temperature} °C.`);
     }
-    await this.#serial(() => this.#regulate()).catch((error) => this.log.error(`${this.entry.name}: ${error.message}`));
+    await this.#serial(() => this.#regulate()).catch((error) => this.#error(error));
     this.#push();
+  }
+
+  /** The temperature and state, every `journal.temperatureInterval` minutes. */
+  #logTemperature() {
+    const humidity = Number.isFinite(this.reading?.humidity) ? `, humidité ${this.reading.humidity} %` : '';
+    this.#journal('temperature', `${this.#state()}${humidity}.`);
   }
 
   /** Text for the LCD. */
@@ -308,5 +434,7 @@ export class ThermostatAccessory {
   dispose() {
     clearTimeout(this.#resyncTimer);
     clearTimeout(this.#waitTimer);
+    clearTimeout(this.#checkTimer);
+    clearInterval(this.#temperatureTimer);
   }
 }

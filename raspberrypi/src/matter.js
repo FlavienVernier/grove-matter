@@ -253,8 +253,8 @@ export class MatterBridge {
         clusters: { fanControl: { ...fan(), fanModeSequence: FanModeSequence.OffHigh } },
         handlers: {
           fanControl: {
-            fanModeChange: ({ fanMode }) => handler.set(fanMode !== FanMode.Off),
-            percentSettingChange: ({ percentSetting }) => handler.set((percentSetting ?? 0) > 0),
+            fanModeChange: ({ fanMode }) => handler.set(fanMode !== FanMode.Off, 'Matter'),
+            percentSettingChange: ({ percentSetting }) => handler.set((percentSetting ?? 0) > 0, 'Matter'),
           },
         },
         state: () => [['fanControl', fan()]],
@@ -262,21 +262,21 @@ export class MatterBridge {
     }
 
     const onOff = {
-      on: () => handler.set(true),
-      off: () => handler.set(false),
-      toggle: () => handler.set(!output.on),
+      on: () => handler.set(true, 'Matter'),
+      off: () => handler.set(false, 'Matter'),
+      toggle: () => handler.set(!output.on, 'Matter'),
     };
 
     if (output instanceof PwmOutput) {
       const level = async ({ level: value }, withOnOff) => {
         const percent = fromLevel(value);
         if (percent <= 0) {
-          await handler.set(false);
+          await handler.set(false, 'Matter');
           return;
         }
-        await handler.setBrightness(percent);
+        await handler.setBrightness(percent, 'Matter');
         if (withOnOff && !output.on) {
-          await handler.set(true);
+          await handler.set(true, 'Matter');
         }
       };
       const state = () => [
@@ -423,7 +423,7 @@ export class MatterBridge {
     if (handler.push) {
       // Like the HomeKit switch: inverts the assumed heater state, then turns itself off.
       const resync = async () => {
-        await handler.resync();
+        await handler.resync('Matter');
         this.#later(() => {
           this.matter.updateAccessoryState(this.uuidFor(handler.id), 'onOff', { onOff: false }, 'resync')
             .catch(() => {});
@@ -445,9 +445,9 @@ export class MatterBridge {
       clusters: { thermostat: { ...thermostat(), ...limits } },
       handlers: {
         thermostat: {
-          systemModeChange: ({ systemMode }) => handler.setOn(systemMode !== SystemMode.Off),
+          systemModeChange: ({ systemMode }) => handler.setOn(systemMode !== SystemMode.Off, 'Matter'),
           // Also called for the setpointRaiseLower command, which Homebridge handles.
-          occupiedHeatingSetpointChange: ({ occupiedHeatingSetpoint }) => handler.setTarget(clamp(occupiedHeatingSetpoint / 100)),
+          occupiedHeatingSetpointChange: ({ occupiedHeatingSetpoint }) => handler.setTarget(clamp(occupiedHeatingSetpoint / 100), 'Matter'),
         },
       },
       ...(parts.length > 0 ? { parts } : {}),

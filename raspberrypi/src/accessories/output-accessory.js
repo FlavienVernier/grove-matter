@@ -20,6 +20,7 @@ export class OutputAccessory {
     const { Service, Characteristic } = platform.api.hap;
     this.platform = platform;
     this.log = platform.log;
+    this.journal = platform.journal;
     this.accessory = accessory;
     this.entry = entry;
     this.output = output;
@@ -51,12 +52,12 @@ export class OutputAccessory {
     this.service.setCharacteristic(Characteristic.Name, entry.name);
     this.service.getCharacteristic(Characteristic.On)
       .onGet(() => this.output.on)
-      .onSet((value) => this.set(Boolean(value)));
+      .onSet((value) => this.set(Boolean(value), 'HomeKit'));
 
     if (output instanceof PwmOutput) {
       this.service.getCharacteristic(Characteristic.Brightness)
         .onGet(() => this.output.brightness)
-        .onSet((value) => this.setBrightness(Number(value)));
+        .onSet((value) => this.setBrightness(Number(value), 'HomeKit'));
     } else if (this.service.testCharacteristic(Characteristic.Brightness)) {
       this.service.removeCharacteristic(this.service.getCharacteristic(Characteristic.Brightness));
     }
@@ -67,7 +68,7 @@ export class OutputAccessory {
     // An auto-off timer does not survive a restart: switch the output off.
     if (this.entry.autoOff > 0 && this.output.on) {
       this.log.info(`${this.entry.name}: was left on, switching it off (auto-off).`);
-      await this.set(false).catch(() => {});
+      await this.set(false, 'auto-off au démarrage').catch(() => {});
     }
     this.service.updateCharacteristic(this.Characteristic.On, this.output.on);
     if (this.output instanceof PwmOutput) {
@@ -77,6 +78,7 @@ export class OutputAccessory {
 
   #failure(action, error) {
     this.log.error(`${this.entry.name}: unable to ${action}: ${error.message}`);
+    this.journal.write('error', `${this.entry.name} : échec (${action}) : ${error.message}`);
     const { HapStatusError, HAPStatus } = this.platform.api.hap;
     return new HapStatusError(HAPStatus.SERVICE_COMMUNICATION_FAILURE);
   }
@@ -87,9 +89,11 @@ export class OutputAccessory {
     }
   }
 
-  async set(on) {
+  /** @param {string} [source] who asked, for the journal */
+  async set(on, source = 'programme') {
     clearTimeout(this.#timer);
     this.#timer = null;
+    this.journal.write('request', `${this.entry.name} : ${on ? 'marche' : 'arrêt'} demandé (${source}).`);
     try {
       await this.output.set(on);
     } catch (error) {
@@ -104,14 +108,15 @@ export class OutputAccessory {
     if (on && this.entry.autoOff > 0) {
       this.#timer = setTimeout(() => {
         this.#timer = null;
-        this.set(false)
+        this.set(false, `auto-off après ${this.entry.autoOff} s`)
           .then(() => this.service.updateCharacteristic(this.Characteristic.On, false))
           .catch(() => {});
       }, this.entry.autoOff * 1000);
     }
   }
 
-  async setBrightness(brightness) {
+  async setBrightness(brightness, source = 'programme') {
+    this.journal.write('request', `${this.entry.name} : luminosité ${brightness} % demandée (${source}).`);
     try {
       await this.output.setBrightness(brightness);
     } catch (error) {
