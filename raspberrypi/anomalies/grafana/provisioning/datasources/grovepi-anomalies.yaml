@@ -1,0 +1,12 @@
+# Source de données Grafana : la base SQLite remplie par grovepi-anomalies.
+# Copiée par install.sh dans /etc/grafana/provisioning/datasources/.
+apiVersion: 1
+datasources:
+  - name: GrovePi anomalies
+    uid: grovepi-anomalies
+    type: frser-sqlite-datasource
+    access: proxy
+    isDefault: true
+    editable: false
+    jsonData:
+      path: /var/lib/grovepi-anomalies/anomalies.db

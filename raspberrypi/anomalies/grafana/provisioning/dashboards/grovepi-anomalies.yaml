@@ -1,0 +1,12 @@
+# Tableau de bord fourni, chargé au démarrage de Grafana.
+# Copié par install.sh dans /etc/grafana/provisioning/dashboards/.
+apiVersion: 1
+providers:
+  - name: grovepi-anomalies
+    folder: GrovePi
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /opt/grovepi-anomalies/grafana/dashboards

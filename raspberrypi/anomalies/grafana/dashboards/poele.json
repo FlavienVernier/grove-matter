@@ -1,0 +1,905 @@
+{
+  "uid": "grovepi-poele",
+  "title": "Poêle : températures et anomalies",
+  "description": "Lit la base de grovepi-anomalies (journal du plugin homebridge-grovepi).",
+  "tags": [
+    "grovepi",
+    "poêle"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "30s",
+      "1m",
+      "5m",
+      "15m"
+    ]
+  },
+  "schemaVersion": 41,
+  "version": 1,
+  "fiscalYearStartMonth": 0,
+  "links": [],
+  "templating": {
+    "list": [
+      {
+        "name": "thermostat",
+        "label": "Thermostat",
+        "type": "query",
+        "datasource": {
+          "type": "frser-sqlite-datasource",
+          "uid": "grovepi-anomalies"
+        },
+        "query": "SELECT DISTINCT nom FROM mesures ORDER BY nom",
+        "definition": "SELECT DISTINCT nom FROM mesures ORDER BY nom",
+        "refresh": 1,
+        "includeAll": false,
+        "multi": false,
+        "current": {},
+        "options": [],
+        "sort": 1,
+        "hide": 0
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "name": "Anomalies",
+        "enable": true,
+        "hide": false,
+        "iconColor": "red",
+        "datasource": {
+          "type": "frser-sqlite-datasource",
+          "uid": "grovepi-anomalies"
+        },
+        "target": {
+          "refId": "Anno",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "grovepi-anomalies"
+          },
+          "rawQueryText": "SELECT debut AS time, fin AS timeEnd, libelle || ' — ' || message AS text, gravite AS tags FROM anomalies WHERE fin >= $__from / 1000 AND debut <= $__to / 1000 ORDER BY debut",
+          "queryText": "SELECT debut AS time, fin AS timeEnd, libelle || ' — ' || message AS text, gravite AS tags FROM anomalies WHERE fin >= $__from / 1000 AND debut <= $__to / 1000 ORDER BY debut",
+          "queryType": "table",
+          "timeColumns": [
+            "time",
+            "timeEnd"
+          ]
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "stat",
+      "title": "Température",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "grovepi-anomalies"
+          },
+          "rawQueryText": "SELECT ts AS time, temperature AS \"Température\" FROM mesures WHERE nom = '${thermostat}' AND temperature IS NOT NULL ORDER BY ts DESC LIMIT 1",
+          "queryText": "SELECT ts AS time, temperature AS \"Température\" FROM mesures WHERE nom = '${thermostat}' AND temperature IS NOT NULL ORDER BY ts DESC LIMIT 1",
+          "queryType": "table",
+          "timeColumns": [
+            "time"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 18
+              },
+              {
+                "color": "orange",
+                "value": 23
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 5,
+        "h": 5
+      },
+      "id": 1,
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "grovepi-anomalies"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Poêle",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "grovepi-anomalies"
+          },
+          "rawQueryText": "SELECT ts AS time, chauffe AS \"Poêle\" FROM etats WHERE nom = '${thermostat}' ORDER BY ts DESC LIMIT 1",
+          "queryText": "SELECT ts AS time, chauffe AS \"Poêle\" FROM etats WHERE nom = '${thermostat}' ORDER BY ts DESC LIMIT 1",
+          "queryType": "table",
+          "timeColumns": [
+            "time"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Éteint",
+                  "color": "blue",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Allumé",
+                  "color": "orange",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^Poêle$/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "gridPos": {
+        "x": 5,
+        "y": 0,
+        "w": 5,
+        "h": 5
+      },
+      "id": 2,
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "grovepi-anomalies"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Consigne",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "grovepi-anomalies"
+          },
+          "rawQueryText": "SELECT ts AS time, consigne AS \"Consigne\" FROM mesures WHERE nom = '${thermostat}' ORDER BY ts DESC LIMIT 1",
+          "queryText": "SELECT ts AS time, consigne AS \"Consigne\" FROM mesures WHERE nom = '${thermostat}' ORDER BY ts DESC LIMIT 1",
+          "queryType": "table",
+          "timeColumns": [
+            "time"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^Consigne$/",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 0,
+        "w": 4,
+        "h": 5
+      },
+      "id": 3,
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "grovepi-anomalies"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Anomalies (24 h)",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "grovepi-anomalies"
+          },
+          "rawQueryText": "SELECT COUNT(*) AS \"Anomalies\" FROM anomalies WHERE fin >= strftime('%s', 'now') - 86400",
+          "queryText": "SELECT COUNT(*) AS \"Anomalies\" FROM anomalies WHERE fin >= strftime('%s', 'now') - 86400",
+          "queryType": "table",
+          "timeColumns": []
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 0,
+        "w": 5,
+        "h": 5
+      },
+      "id": 4,
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "grovepi-anomalies"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Dernière mesure",
+      "description": "Âge de la dernière ligne TEMP du journal. Plus de 15 min : Homebridge ou le capteur ne répond plus.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "grovepi-anomalies"
+          },
+          "rawQueryText": "SELECT strftime('%s', 'now') - MAX(ts) AS \"Âge\" FROM mesures WHERE nom = '${thermostat}'",
+          "queryText": "SELECT strftime('%s', 'now') - MAX(ts) AS \"Âge\" FROM mesures WHERE nom = '${thermostat}'",
+          "queryType": "table",
+          "timeColumns": []
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 900
+              },
+              {
+                "color": "red",
+                "value": 1800
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "gridPos": {
+        "x": 19,
+        "y": 0,
+        "w": 5,
+        "h": 5
+      },
+      "id": 5,
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "grovepi-anomalies"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Température, consigne et anomalies",
+      "description": "Les zones rouges sont les anomalies détectées (survoler pour le détail).",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "grovepi-anomalies"
+          },
+          "rawQueryText": "SELECT ts AS time, temperature AS \"Température\" FROM mesures WHERE nom = '${thermostat}' AND ts BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY ts",
+          "queryText": "SELECT ts AS time, temperature AS \"Température\" FROM mesures WHERE nom = '${thermostat}' AND ts BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY ts",
+          "queryType": "time series",
+          "timeColumns": [
+            "time"
+          ]
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "grovepi-anomalies"
+          },
+          "rawQueryText": "SELECT ts AS time, consigne AS \"Consigne\" FROM mesures WHERE nom = '${thermostat}' AND ts BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY ts",
+          "queryText": "SELECT ts AS time, consigne AS \"Consigne\" FROM mesures WHERE nom = '${thermostat}' AND ts BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY ts",
+          "queryType": "time series",
+          "timeColumns": [
+            "time"
+          ]
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "grovepi-anomalies"
+          },
+          "rawQueryText": "SELECT ts AS time, humidite AS \"Humidité\" FROM mesures WHERE nom = '${thermostat}' AND humidite IS NOT NULL AND ts BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY ts",
+          "queryText": "SELECT ts AS time, humidite AS \"Humidité\" FROM mesures WHERE nom = '${thermostat}' AND humidite IS NOT NULL AND ts BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY ts",
+          "queryType": "time series",
+          "timeColumns": [
+            "time"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": 1800000,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Température"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Consigne"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineInterpolation",
+                "value": "stepAfter"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Humidité"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "humidity"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              },
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 11
+      },
+      "id": 6,
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "grovepi-anomalies"
+      }
+    },
+    {
+      "type": "state-timeline",
+      "title": "Poêle allumé / éteint",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "grovepi-anomalies"
+          },
+          "rawQueryText": "SELECT ts AS time, chauffe AS \"Poêle\" FROM etats WHERE nom = '${thermostat}' AND ts >= (SELECT COALESCE(MAX(ts), 0) FROM etats WHERE nom = '${thermostat}' AND ts <= $__from / 1000) AND ts <= $__to / 1000 ORDER BY ts",
+          "queryText": "SELECT ts AS time, chauffe AS \"Poêle\" FROM etats WHERE nom = '${thermostat}' AND ts >= (SELECT COALESCE(MAX(ts), 0) FROM etats WHERE nom = '${thermostat}' AND ts <= $__from / 1000) AND ts <= $__to / 1000 ORDER BY ts",
+          "queryType": "time series",
+          "timeColumns": [
+            "time"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Éteint",
+                  "color": "blue",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Allumé",
+                  "color": "orange",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 3
+      },
+      "id": 7,
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "grovepi-anomalies"
+      }
+    },
+    {
+      "type": "table",
+      "title": "Anomalies",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "grovepi-anomalies"
+          },
+          "rawQueryText": "SELECT debut AS \"Début\", fin AS \"Fin\", gravite AS \"Gravité\", libelle AS \"Anomalie\", message AS \"Détail\" FROM anomalies WHERE fin >= $__from / 1000 AND debut <= $__to / 1000 ORDER BY debut DESC",
+          "queryText": "SELECT debut AS \"Début\", fin AS \"Fin\", gravite AS \"Gravité\", libelle AS \"Anomalie\", message AS \"Détail\" FROM anomalies WHERE fin >= $__from / 1000 AND debut <= $__to / 1000 ORDER BY debut DESC",
+          "queryType": "table",
+          "timeColumns": [
+            "Début",
+            "Fin"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Début"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              },
+              {
+                "id": "unit",
+                "value": "time:DD/MM HH:mm"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Fin"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "unit",
+                "value": "time:DD/MM HH:mm"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gravité"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "alerte": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "attention": {
+                        "color": "orange",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Anomalie"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 280
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 8
+      },
+      "id": 8,
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "grovepi-anomalies"
+      }
+    },
+    {
+      "type": "table",
+      "title": "Journal : décisions, relais, alertes, erreurs",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "grovepi-anomalies"
+          },
+          "rawQueryText": "SELECT ts AS \"Heure\", categorie AS \"Catégorie\", COALESCE(sujet || ' : ', '') || message AS \"Événement\" FROM evenements WHERE categorie IN ('DEMANDE', 'DECISION', 'RELAIS', 'CONTROLE', 'ALERTE', 'ERREUR', 'I2C', 'DEMARRAGE', 'ARRET', 'CAPTEUR') AND ts BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY ts DESC LIMIT 300",
+          "queryText": "SELECT ts AS \"Heure\", categorie AS \"Catégorie\", COALESCE(sujet || ' : ', '') || message AS \"Événement\" FROM evenements WHERE categorie IN ('DEMANDE', 'DECISION', 'RELAIS', 'CONTROLE', 'ALERTE', 'ERREUR', 'I2C', 'DEMARRAGE', 'ARRET', 'CAPTEUR') AND ts BETWEEN $__from / 1000 AND $__to / 1000 ORDER BY ts DESC LIMIT 300",
+          "queryType": "table",
+          "timeColumns": [
+            "Heure"
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "inspect": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Heure"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              },
+              {
+                "id": "unit",
+                "value": "time:DD/MM HH:mm:ss"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Catégorie"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "ALERTE": {
+                        "color": "red",
+                        "index": 0
+                      },
+                      "ERREUR": {
+                        "color": "red",
+                        "index": 1
+                      },
+                      "I2C": {
+                        "color": "orange",
+                        "index": 2
+                      },
+                      "DECISION": {
+                        "color": "green",
+                        "index": 3
+                      },
+                      "RELAIS": {
+                        "color": "blue",
+                        "index": 4
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 10
+      },
+      "id": 9,
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "grovepi-anomalies"
+      }
+    }
+  ]
+}

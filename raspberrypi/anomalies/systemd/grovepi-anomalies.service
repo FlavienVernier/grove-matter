@@ -1,0 +1,27 @@
+[Unit]
+Description=Détection d'anomalies dans le journal du plugin homebridge-grovepi
+Documentation=https://github.com/FlavienVernier/grove-matter/tree/dev/raspberrypi/anomalies
+After=local-fs.target
+
+[Service]
+Type=simple
+User=grovepi-anomalies
+Group=grovepi-anomalies
+ExecStart=/usr/bin/python3 /opt/grovepi-anomalies/grovepi_anomalies.py suivre --config /etc/grovepi-anomalies.toml
+Restart=on-failure
+RestartSec=30
+# /var/lib/grovepi-anomalies, lisible par Grafana
+StateDirectory=grovepi-anomalies
+StateDirectoryMode=0755
+UMask=0022
+# Le programme ne fait que lire le journal de Homebridge.
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+ReadOnlyPaths=/var/lib/homebridge
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

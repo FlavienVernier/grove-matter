@@ -1,0 +1,38 @@
+{
+  "$schema": "https://lnav.org/schemas/format-v1.schema.json",
+  "grovepi_events": {
+    "title": "Journal homebridge-grovepi",
+    "description": "grovepi-events.log, le journal des événements du plugin homebridge-grovepi.",
+    "url": "https://github.com/FlavienVernier/grove-matter/tree/dev/raspberrypi#journal-des-événements",
+    "regex": {
+      "ligne": {
+        "pattern": "^(?<timestamp>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\\.\\d{3} [+-]\\d{2}:\\d{2}) (?<categorie>[A-Z0-9_]+) +(?<body>(?:(?<sujet>[^:]+?) : )?.*)$"
+      }
+    },
+    "timestamp-format": ["%Y-%m-%d %H:%M:%S.%L %z"],
+    "level-field": "categorie",
+    "level": {
+      "error": "^ERREUR$",
+      "warning": "^(ALERTE|I2C|CAPTEUR)$",
+      "notice": "^(DECISION|RELAIS|CONTROLE)$",
+      "info": "^(DEMANDE|DEMARRAGE|ARRET|CONFIG|CARTE|ENTREE)$",
+      "debug": "^TEMP$"
+    },
+    "value": {
+      "categorie": { "kind": "string", "identifier": true },
+      "sujet": { "kind": "string", "identifier": true }
+    },
+    "highlights": {
+      "eteint": { "pattern": "poêle est éteint|ne semble pas avoir démarré|monte encore", "color": "Red" },
+      "relais_ok": { "pattern": "relu \\d \\(ok\\)", "color": "Green" }
+    },
+    "sample": [
+      { "line": "2026-12-20 08:00:00.010 +01:00 DECISION  Poêle : DÉMARRER le chauffage : 18 °C < 19.5 °C (consigne - hystérésis).", "level": "notice" },
+      { "line": "2026-12-20 08:00:00.030 +01:00 RELAIS    Poêle (relais) : D4 <- 1, relu 1 (ok)", "level": "notice" },
+      { "line": "2026-12-20 08:05:00.500 +01:00 TEMP      Poêle : 18.4 °C, consigne 20 °C ±0.5, thermostat marche, chauffe oui (supposé), humidité 45 %.", "level": "debug" },
+      { "line": "2026-12-20 08:30:00.000 +01:00 ALERTE    Poêle : seulement +0 °C en 30 min depuis le démarrage (18 -> 18 °C) : le chauffage ne semble pas avoir démarré.", "level": "warning" },
+      { "line": "2026-12-20 08:31:00.000 +01:00 ERREUR    Poêle (relais) : D4 <- 1, relu 0 (DIFFÉRENT : la carte ne suit pas la commande)", "level": "error" },
+      { "line": "2026-12-20 07:59:00.000 +01:00 DEMARRAGE Plugin démarré (homebridge-grovepi, GrovePi+, bus I2C 1), pid 812, système démarré depuis 2 min.", "level": "info" }
+    ]
+  }
+}

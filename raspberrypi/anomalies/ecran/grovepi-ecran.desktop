@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Écran du poêle (Grafana)
+Comment=Tableau de bord des anomalies du poêle en plein écran
+Exec=/opt/grovepi-anomalies/ecran/grovepi-ecran.sh
+X-GNOME-Autostart-enabled=true

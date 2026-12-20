@@ -1,0 +1,61 @@
+# Réglages de grovepi-anomalies : copier dans /etc/grovepi-anomalies.toml
+# (install.sh le fait). Toutes les valeurs sont facultatives : celles qui sont
+# indiquées ici sont les valeurs par défaut.
+
+journal = "/var/lib/homebridge/grovepi-events.log"
+base = "/var/lib/grovepi-anomalies/anomalies.db"
+intervalle = 60            # secondes entre deux analyses
+fenetre_heures = 48        # anomalies recalculées sur ces dernières heures
+conservation_jours = 365   # 0 = tout garder
+
+# Commande lancée pour chaque nouvelle anomalie, avec les variables
+# ANOMALIE_REGLE, ANOMALIE_LIBELLE, ANOMALIE_NOM, ANOMALIE_GRAVITE,
+# ANOMALIE_DEBUT et ANOMALIE_MESSAGE. Exemple avec ntfy.sh (notification
+# sur le téléphone, choisir un sujet difficile à deviner) :
+# commande_notification = 'curl -s -H "Title: $ANOMALIE_LIBELLE" -d "$ANOMALIE_MESSAGE" https://ntfy.sh/mon-poele-x7k2'
+commande_notification = ""
+
+# La température monte alors que le poêle est éteint.
+[hausse_poele_eteint]
+actif = true
+delai_apres_arret = 60     # min : le poêle chauffe encore un moment après l'arrêt
+fenetre = 45               # min : hausse mesurée sur cette durée
+seuil = 0.5                # °C (mettre 1.5 avec un DHT11, précis au degré)
+
+# Le poêle est allumé mais la température ne monte pas.
+[pas_de_hausse_poele_allume]
+actif = true
+delai = 45                 # min après l'allumage
+seuil = 0.3                # °C
+
+# Analyse statistique : vitesse de variation de la température très éloignée
+# de l'habitude (médiane des 30 derniers jours, même état du poêle).
+[pente_inhabituelle]
+actif = true
+fenetre = 30               # min
+score = 5.0                # plus grand = moins d'alertes
+historique_jours = 30
+minimum_mesures = 288      # pas d'analyse avant un jour de mesures
+echelle_min = 0.3          # °C/h
+
+# Saut de température impossible entre deux mesures (capteur).
+[mesure_aberrante]
+actif = true
+saut = 3.0                 # °C
+ecart_max = 15             # min
+
+# Plus de mesures alors que le plugin n'a pas été arrêté.
+[journal_silencieux]
+actif = true
+minutes = 20
+
+[erreur]
+actif = true
+
+[i2c_instable]
+actif = true
+nombre = 5
+fenetre = 10               # min
+
+[alerte_plugin]
+actif = true

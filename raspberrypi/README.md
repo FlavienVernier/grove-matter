@@ -426,6 +426,10 @@ Comment lire le journal quand le chauffage ne s'est pas allumé :
 - **`ALERTE ... la température monte encore` après un arrêt** : le poêle tourne peut-être toujours
   (appui non pris en compte, contact collé). En mode `push`, utiliser ensuite la resynchro.
 
+Pour une détection automatique des anomalies (température qui monte alors que le poêle est
+éteint, par exemple) et un affichage en plein écran sur l'écran du Raspberry Pi, voir
+[anomalies/](anomalies/README.md) : un programme à part, qui ne fait que lire ce journal.
+
 Réglages (section `journal`, tous facultatifs) :
 
 | Champ | Défaut | Description |

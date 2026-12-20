@@ -1,0 +1,20 @@
+# Image du poêle en plein écran sur la console (tty1), sans bureau graphique :
+# pour Raspberry Pi OS Lite. Remplace l'invite de connexion de tty1
+# (les autres consoles, Ctrl+Alt+F2..., et SSH restent disponibles).
+[Unit]
+Description=Écran du poêle sur la console (fbi)
+After=grovepi-image.service systemd-user-sessions.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+ExecStart=/opt/grovepi-anomalies/ecran/grovepi-ecran-console.sh
+Restart=always
+RestartSec=5
+StandardInput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+
+[Install]
+WantedBy=multi-user.target
