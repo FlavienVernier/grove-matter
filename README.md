@@ -17,6 +17,11 @@ granulés) et écran LCD. Il est publié sous le nom npm **`homebridge-grovepi`*
 
 Installation, configuration et dépannage : [raspberrypi/README.md](raspberrypi/README.md).
 
+À côté, et indépendant du plugin : [`raspberrypi/anomalies/`](raspberrypi/anomalies/README.md) lit
+le journal des événements du plugin, détecte les anomalies du chauffage (température qui monte
+alors que le poêle est éteint, poêle allumé sans hausse, analyse statistique des variations...) et
+les affiche en plein écran sur l'écran du Raspberry Pi (gnuplot ; Grafana en option).
+
 ## Version Arduino (`arduino/`)
 
 Le thermostat du plugin (relais, DHT, bouton, LED, écran, réveil par ultrasons) sur une carte
@@ -29,7 +34,9 @@ Matériel, branchements et téléversement : [arduino/README.md](arduino/README.
 
 Les deux versions sont en cours de développement sur la branche `dev` et n'ont pas encore été
 essayées sur du vrai matériel. Les tests du plugin tournent sur une GrovePi simulée
-(`cd raspberrypi && npm test`, lancés aussi par GitHub Actions).
+(`cd raspberrypi && npm test`), ceux de la détection d'anomalies sur un poêle simulé
+(`cd raspberrypi/anomalies && python3 -m unittest discover -s tests`), lancés aussi par GitHub
+Actions.
 
 ## Licence
 

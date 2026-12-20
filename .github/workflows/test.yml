@@ -24,3 +24,21 @@ jobs:
       # Also compiles the native i2c-bus module, as on the Raspberry Pi.
       - run: npm ci
       - run: npm test
+
+  anomalies:
+    name: Détection d'anomalies (raspberrypi/anomalies/)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: raspberrypi/anomalies
+    strategy:
+      matrix:
+        # 3.11 : Raspberry Pi OS Bookworm ; 3.13 : Trixie
+        python: ['3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: sudo apt-get install -y gnuplot-nox
+      - run: python -m unittest discover -s tests -v
