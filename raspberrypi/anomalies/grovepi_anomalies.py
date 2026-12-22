@@ -29,7 +29,7 @@ Règles (toutes réglables, voir grovepi-anomalies.toml.example) :
                               plugin n'a pas été arrêté (Homebridge bloqué,
                               Raspberry Pi planté).
 - erreur                    : lignes ERREUR du plugin (relais qui ne suit pas...).
-- i2c_instable              : rafale de problèmes I2C.
+- i2c_instable              : rafale de commandes I2C perdues (les échecs rattrapés sont ignorés).
 - alerte_plugin             : lignes ALERTE écrites par le plugin lui-même.
 
 La base est lue par Grafana (tableau de bord fourni) ; la commande `rapport`
@@ -624,16 +624,18 @@ class Detecteur:
     def i2c_instable(self):
         r = self.regle('i2c_instable')
         fenetre = r['fenetre'] * 60
-        lignes = self.evenements('I2C')
+        # Une commande perdue écrit une seule ligne « commande en échec ». Les échecs d'écriture
+        # rattrapés par une nouvelle tentative, et les réponses lentes, sont sans conséquence.
+        lignes = [e for e in self.evenements('I2C') if 'commande en échec' in e[2]]
         decl = []
         j = 0
-        for k, (ts, _, message) in enumerate(lignes):
+        for k, (ts, sujet, message) in enumerate(lignes):
             while lignes[j][0] < ts - fenetre:
                 j += 1
             n = k - j + 1
             if n >= r['nombre']:
                 decl.append(Declenchement(ts, n, (
-                    f'{n} problèmes I2C en {r["fenetre"]} min (dernier : {message}). Câble Grove, '
+                    f'{n} commandes I2C perdues en {r["fenetre"]} min (dernière : {sujet} : {message}). Câble Grove, '
                     'alimentation ou horloge I2C du Raspberry Pi (voir le README du plugin).')))
         return grouper('i2c_instable', 'GrovePi', decl, fenetre)
 

@@ -166,12 +166,24 @@ class Detection(Base):
         self.assertEqual(self.analyser(ga.horodatage('2026-12-01 10:00:00', '+01:00')), [])
 
     def test_i2c_et_alertes(self):
-        lignes = [f'2026-12-01 08:0{k}:00.000 +01:00 I2C       digitalRead D4 : échec d\'écriture I2C '
-                  f'(tentative 1/3) : EREMOTEIO' for k in range(6)]
+        lignes = [f'2026-12-01 08:0{k}:00.000 +01:00 I2C       DIGITAL_READ D2 : commande en échec '
+                  f'après 12 ms : EIO: i/o error, write' for k in range(6)]
         lignes.append('2026-12-01 08:30:00.000 +01:00 ALERTE    L\'exécution précédente ne s\'est pas arrêtée proprement.')
         self.ecrire(lignes)
         self.assertEqual(self.regles(self.analyser(ga.horodatage('2026-12-01 09:00:00', '+01:00'))),
                          ['alerte_plugin', 'i2c_instable'])
+
+    def test_i2c_rattrape_ignore(self):
+        # Journal d'un vrai Pi 3 (firmware 1.2.7) : tout est rattrapé à la 2e tentative.
+        lignes = []
+        for k in range(22):
+            debut = f'2026-12-01 08:{k // 3:02}:{k % 3 * 20:02}'
+            port = 'ULTRASONIC_READ D8' if k % 2 else 'DIGITAL_READ D2'
+            lignes += [f'{debut}.000 +01:00 I2C       {port} : échec d\'écriture I2C (tentative 1/3) : EIO: i/o error, write',
+                       f'{debut}.005 +01:00 I2C       {port} : envoyé à la tentative 2/3.']
+        lignes.append('2026-12-01 08:09:00.000 +01:00 I2C       DIGITAL_READ D2 : réponse lente (612 ms).')
+        self.ecrire(lignes)
+        self.assertEqual(self.analyser(ga.horodatage('2026-12-01 08:15:00', '+01:00')), [])
 
     def test_fenetre_conserve_les_anciennes(self):
         self.ecrire(scenario(jours=7, pannes=True))

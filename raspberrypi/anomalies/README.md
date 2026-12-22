@@ -55,7 +55,7 @@ s'écriraient en LogQL).
 | `mesure_aberrante` | attention | Saut de 3 °C ou plus entre deux mesures proches : capteur défaillant |
 | `journal_silencieux` | alerte | Plus de mesure de température depuis 20 min (ou 3 intervalles) sans arrêt du plugin : Homebridge bloqué, Raspberry Pi planté |
 | `erreur` | alerte | Lignes `ERREUR` du plugin, par exemple un relais qui ne suit pas la commande |
-| `i2c_instable` | attention | 5 problèmes I2C ou plus en 10 min |
+| `i2c_instable` | attention | 5 commandes I2C perdues ou plus en 10 min. Les échecs rattrapés par une nouvelle tentative (`envoyé à la tentative 2/3`) restent dans le journal mais ne comptent pas |
 | `alerte_plugin` | alerte | Lignes `ALERTE` du plugin (contrôle `stoveCheck`, arrêt brutal précédent) |
 
 Les mesures sont lissées (médiane des 3 dernières) pour qu'un capteur qui hésite entre

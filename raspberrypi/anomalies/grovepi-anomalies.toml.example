@@ -54,7 +54,7 @@ actif = true
 
 [i2c_instable]
 actif = true
-nombre = 5
+nombre = 5                 # commandes perdues ; les échecs rattrapés ne comptent pas
 fenetre = 10               # min
 
 [alerte_plugin]
