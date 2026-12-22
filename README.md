@@ -24,7 +24,8 @@ les affiche en plein écran sur l'écran du Raspberry Pi (gnuplot ; Grafana en o
 
 ## Version Arduino (`arduino/`)
 
-Le thermostat du plugin (relais, DHT, bouton, LED, écran, réveil par ultrasons) sur une carte
+Le thermostat du plugin (relais, DHT, bouton, LED, écran, réveil par ultrasons), configuré par le
+même `config.json` aux ports près, sur une carte
 Arduino Nano Matter, qui rejoint directement Maison en Matter sur Thread. Il faut un routeur de
 bordure Thread Apple (HomePod mini, HomePod 2ᵉ gén. ou Apple TV 4K avec Thread).
 
@@ -35,7 +36,8 @@ Matériel, branchements et téléversement : [arduino/README.md](arduino/README.
 Les deux versions sont en cours de développement sur la branche `dev` et n'ont pas encore été
 essayées sur du vrai matériel. Les tests du plugin tournent sur une GrovePi simulée
 (`cd raspberrypi && npm test`), ceux de la détection d'anomalies sur un poêle simulé
-(`cd raspberrypi/anomalies && python3 -m unittest discover -s tests`), lancés aussi par GitHub
+(`cd raspberrypi/anomalies && python3 -m unittest discover -s tests`), ceux du sketch Arduino sur une
+carte simulée (`arduino/tests/run.sh`), lancés aussi par GitHub
 Actions.
 
 ## Licence

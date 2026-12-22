@@ -6,12 +6,11 @@
 
 class Dht {
 public:
-  Dht(int pin, int type) : pin(pin), type(type) {}
-  void begin();
+  void begin(int pin, int type);   // type: 11 or 22
   // true and the values on success, false on a timeout or bad checksum.
   bool read(float& temperature, float& humidity);
 
 private:
-  int pin;
-  int type;
+  int pin = -1;
+  int type = 11;
 };

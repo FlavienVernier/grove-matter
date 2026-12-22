@@ -2,8 +2,10 @@
 
 static uint32_t cyclesPerMicro = 1;
 
-void Dht::begin()
+void Dht::begin(int pin, int type)
 {
+  this->pin = pin;
+  this->type = type;
   CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
   DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
   cyclesPerMicro = getCPUClock() / 1000000u;

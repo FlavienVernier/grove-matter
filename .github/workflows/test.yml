@@ -42,3 +42,13 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: sudo apt-get install -y gnuplot-nox
       - run: python -m unittest discover -s tests -v
+
+  arduino:
+    name: Sketch Arduino sur carte simulée (arduino/)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: arduino/tests/run.sh
