@@ -519,6 +519,14 @@
               "maximum": 5,
               "description": "Heats below target − hysteresis, stops above target + hysteresis."
             },
+            "temperatureOffset": {
+              "title": "Sensor correction (°C)",
+              "type": "number",
+              "default": 0,
+              "minimum": -10,
+              "maximum": 10,
+              "description": "Added to every reading. 2 if the sensor reads 2 °C too low, -1.5 if it reads 1.5 °C too high."
+            },
             "minOnTime": {
               "title": "Minimum run time (minutes)",
               "type": "number",
@@ -834,6 +842,7 @@
           "items": [
             "thermostats[].target",
             "thermostats[].hysteresis",
+            "thermostats[].temperatureOffset",
             "thermostats[].minOnTime",
             "thermostats[].minOffTime",
             "thermostats[].minTemperature",

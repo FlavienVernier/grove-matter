@@ -93,6 +93,18 @@ describe('normalizeConfig', () => {
     }
   });
 
+  it('accepts a sensor correction between -10 and 10 °C', () => {
+    const offset = (temperatureOffset) => {
+      const { config, problems } = normalizeConfig({
+        thermostats: [{ name: 'Heating', sensorPort: 'D7', heaterPort: 'D4', temperatureOffset }],
+      });
+      return [config.thermostats[0].temperatureOffset, problems.length];
+    };
+    assert.deepEqual(offset(2), [2, 0]);
+    assert.deepEqual(offset(-1.5), [-1.5, 0]);
+    assert.deepEqual(offset(20), [0, 1]);
+  });
+
   it('configures a thermostat and reserves its ports', () => {
     const { config, problems } = normalizeConfig({
       outputs: [{ name: 'Lamp', port: 'D8' }],
@@ -112,6 +124,7 @@ describe('normalizeConfig', () => {
     assert.equal(t.sensorType, 'dht11');
     assert.equal(t.heaterMode, 'onoff');
     assert.equal(t.pulse, 1);
+    assert.equal(t.temperatureOffset, 0);
     const text = problems.join('\n');
     for (const pattern of [/already used by "Lamp"/, /port A1 is already used\./, /"heaterPort" is missing/, /needs an analog port/, /"heaterMode" must be one of onoff, push/]) {
       assert.match(text, pattern);

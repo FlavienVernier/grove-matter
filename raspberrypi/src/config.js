@@ -24,6 +24,7 @@ export const DEFAULTS = Object.freeze({
   maxLux: 1000,
   lcdRotate: 5,
   thermostatHysteresis: 0.5,
+  temperatureOffset: 0,
   thermostatMin: 10,
   thermostatMax: 30,
   thermostatTarget: 20,
@@ -268,6 +269,8 @@ function normalizeThermostat(raw, index, ctx) {
     stoveRise: numberOr(raw.stoveRise, DEFAULTS.stoveRise, 0.1, 10, `${label} stoveRise`, problems),
     interval: numberOr(raw.interval, isDht ? DEFAULTS.sensorInterval : 5, isDht ? 3 : 1, 3600, `${label} interval`, problems),
     hysteresis: numberOr(raw.hysteresis, DEFAULTS.thermostatHysteresis, 0, 5, `${label} hysteresis`, problems),
+    // Added to every reading, to correct a sensor that reads too low (> 0) or too high (< 0).
+    temperatureOffset: numberOr(raw.temperatureOffset, DEFAULTS.temperatureOffset, -10, 10, `${label} temperatureOffset`, problems),
     minTemperature,
     maxTemperature,
     bValue: intOr(raw.bValue, DEFAULTS.thermistorB, 1000, 10_000, `${label} bValue`, problems),

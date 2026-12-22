@@ -22,6 +22,7 @@ désormais `homebridge-grovepi` ; la plateforme s'appelle `GrovePi`.
   chauffage à bouton poussoir : impulsion réglable, état supposé mémorisé, interrupteur de
   resynchronisation. Durées minimales de marche et d'arrêt (30 min par défaut) pour les
   poêles à granulés.
+- Correction du capteur du thermostat (`temperatureOffset`, 0 par défaut), ajoutée à chaque mesure.
 - Journal des événements (`grovepi-events.log`) : demandes et leur source, décisions du
   thermostat avec leur raison, chaque écriture de relais relue sur la carte (et réécrite si la
   carte ne suit pas), erreurs et nouvelles tentatives I²C, températures, démarrages et arrêts

@@ -10,6 +10,10 @@
  * above `target + hysteresis`. Without a valid temperature the relay is
  * switched off, for safety.
  *
+ * `temperatureOffset` corrects the sensor: it is already added to the
+ * readings received here, so HomeKit, Matter, the LCD, the journal and the
+ * regulation all use the corrected temperature.
+ *
  * Minimum run and rest times (minOnTime / minOffTime, in minutes) protect
  * heaters with long start and stop cycles, such as pellet stoves: once
  * started, the heater is not stopped because of the temperature before
@@ -161,7 +165,9 @@ export class ThermostatAccessory {
 
   async init(reading) {
     this.reading = reading ?? null;
+    const offset = this.entry.temperatureOffset;
     this.#journal('start', `état restauré : ${this.#state()}, mode ${this.push ? `bouton poussoir (appui ${this.entry.pulse} s)` : 'marche/arrêt'}, `
+      + `${offset ? `correction du capteur ${offset > 0 ? '+' : ''}${offset} °C, ` : ''}`
       + `dernier changement ${this.since ? new Date(this.since).toLocaleString('fr-FR') : 'inconnu'}.`);
     await this.#serial(async () => {
       await this.io.setLeds(this.on);

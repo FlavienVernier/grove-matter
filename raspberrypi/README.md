@@ -239,6 +239,7 @@ Exemple avec une GrovePi+, un DHT11, le relais, un bouton, une LED verte et une 
 | `ledOffPort` | | LED allumée quand il est à l'arrêt (rouge par exemple) |
 | `target` | `20` | Consigne au premier démarrage, ensuite c'est celle réglée dans Maison qui est gardée |
 | `hysteresis` | `0.5` | Chauffe sous consigne − 0,5 °C, s'arrête au-dessus de consigne + 0,5 °C |
+| `temperatureOffset` | `0` | Correction du capteur en °C (−10 à 10), ajoutée à chaque mesure : `2` s'il indique 2 °C de moins que la réalité, `-1.5` s'il indique 1,5 °C de trop. Maison, l'écran, le journal et la régulation utilisent la valeur corrigée |
 | `minOnTime` | `30` | Durée minimale de marche, en minutes : une fois démarré, le chauffage n'est pas arrêté à cause de la température avant ce délai. 0 = pas de minimum |
 | `minOffTime` | `30` | Durée minimale d'arrêt, en minutes : une fois arrêté, le chauffage n'est pas relancé avant ce délai. 0 = pas de minimum |
 | `minTemperature` / `maxTemperature` | `10` / `30` | Plage de consigne proposée dans Maison |

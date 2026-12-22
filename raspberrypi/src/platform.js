@@ -358,7 +358,8 @@ export class GrovePiPlatform {
         try {
           const value = await read();
           failures = 0;
-          return typeof value === 'number' ? { temperature: value } : value;
+          const reading = typeof value === 'number' ? { temperature: value } : value;
+          return { ...reading, temperature: Math.round((reading.temperature + entry.temperatureOffset) * 10) / 10 };
         } catch (error) {
           if (++failures >= 3) {
             return null;

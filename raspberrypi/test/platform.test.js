@@ -249,10 +249,10 @@ describe('GrovePiPlatform', () => {
     const H = Characteristic.TargetHeatingCoolingState;
     const C = Characteristic.CurrentHeatingCoolingState;
 
-    async function setup(temperature = 18) {
+    async function setup(temperature = 18, extra = {}) {
       const bus = FakeI2c.withGrovePi();
       bus.grovepi.dht.set(7, { temperature, humidity: 50 });
-      const ctx = await start(config, { bus });
+      const ctx = await start({ thermostats: [{ ...config.thermostats[0], ...extra }] }, { bus });
       platform = ctx.platform;
       const service = byName(ctx.api.registered, 'Chauffage').getService(Service.Thermostat);
       const get = (type) => service.getCharacteristic(type);
@@ -295,6 +295,19 @@ describe('GrovePiPlatform', () => {
       assert.equal(get(C).value, C.OFF);
       await get(Characteristic.TargetTemperature).handleSetRequest(22);
       assert.equal(fake.outputs.get(4), 1, 'a higher target starts heating');
+    });
+
+    it('regulates on the corrected temperature', async () => {
+      const { ctx, fake, get } = await setup(18, { temperatureOffset: 2 });
+      assert.equal(get(Characteristic.CurrentTemperature).value, 20);
+      assert.equal(get(Characteristic.CurrentRelativeHumidity).value, 50);
+      await get(H).handleSetRequest(H.HEAT);
+      assert.equal(fake.outputs.get(4), 0, '18 + 2 is the target: no heating');
+      fake.dht.set(7, { temperature: 17, humidity: 50 });
+      await ctx.platform.controller.poll({ force: true });
+      await new Promise(setImmediate);
+      assert.equal(get(Characteristic.CurrentTemperature).value, 19);
+      assert.equal(fake.outputs.get(4), 1);
     });
 
     it('toggles on and off with the button', async () => {
