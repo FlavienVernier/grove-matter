@@ -25,8 +25,6 @@ export const DEFAULTS = Object.freeze({
   lcdRotate: 5,
   thermostatHysteresis: 0.5,
   temperatureOffset: 0,
-  startDuration: 15, // minutes
-  stopDuration: 15, // minutes
   thermostatMin: 10,
   thermostatMax: 30,
   thermostatTarget: 20,
@@ -266,9 +264,6 @@ function normalizeThermostat(raw, index, ctx) {
     pulse: numberOr(raw.pulse, DEFAULTS.pulse, 0.1, 60, `${label} pulse`, problems),
     minOnTime: numberOr(raw.minOnTime, DEFAULTS.minOnTime, 0, 1440, `${label} minOnTime`, problems),
     minOffTime: numberOr(raw.minOffTime, DEFAULTS.minOffTime, 0, 1440, `${label} minOffTime`, problems),
-    // Minutes the heater is assumed to take to start (or shut down): the LED blinks; 0 = no blinking.
-    startDuration: numberOr(raw.startDuration, DEFAULTS.startDuration, 0, 1440, `${label} startDuration`, problems),
-    stopDuration: numberOr(raw.stopDuration, DEFAULTS.stopDuration, 0, 1440, `${label} stopDuration`, problems),
     // Minutes after a start (or stop) when the temperature must have risen (or stopped rising); 0 = no check.
     stoveCheck: numberOr(raw.stoveCheck, DEFAULTS.stoveCheck, 0, 1440, `${label} stoveCheck`, problems),
     stoveRise: numberOr(raw.stoveRise, DEFAULTS.stoveRise, 0.1, 10, `${label} stoveRise`, problems),

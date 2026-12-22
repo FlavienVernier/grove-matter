@@ -4,7 +4,7 @@
  *  - a relay heats while the temperature is too low;
  *  - an optional button switches the thermostat on and off;
  *  - two optional LEDs show whether it is on (ledOn) or off (ledOff), and
- *    blink while the heater starts (ledOn) or shuts down (ledOff).
+ *    blink during the minimum run time (ledOn) or rest time (ledOff).
  *
  * In Apple Home it is a thermostat with two modes, Off and Heat, and a
  * target temperature. Heating starts below `target - hysteresis` and stops
@@ -29,10 +29,10 @@
  * "resync" switch in Apple Home inverts that assumed state when it no
  * longer matches the heater (someone pressed its button by hand...).
  *
- * Blinking: the heater does not report its state, so it is assumed to be
- * starting for `startDuration` minutes after a start command, and shutting
- * down for `stopDuration` minutes after a stop command. The other LED keeps
- * showing on/off meanwhile. The LEDs never hold back or fail the relay.
+ * Blinking: ledOn blinks for minOnTime after a start, ledOff for minOffTime
+ * after a stop, so a blinking LED means that the temperature cannot switch
+ * the heater yet. The other LED keeps showing on/off meanwhile. The LEDs
+ * never hold back or fail the relay.
  *
  * Everything is written to the event journal (requests, decisions and their
  * reasons, relay writes, temperatures). The "stove check" compares the
@@ -284,9 +284,9 @@ export class ThermostatAccessory {
     }
   }
 
-  /** Index of the LED that must blink now (0 = ledOn: starting, 1 = ledOff: shutting down), or -1. */
+  /** Index of the LED that must blink now (0 = ledOn: minimum run time, 1 = ledOff: minimum rest time), or -1. */
   #blinkingLed() {
-    const minutes = this.heating ? this.entry.startDuration : this.entry.stopDuration;
+    const minutes = this.heating ? this.entry.minOnTime : this.entry.minOffTime;
     const active = this.since > 0 && Date.now() < this.since + minutes * 60_000;
     const index = this.heating ? 0 : 1;
     return active && this.io.leds[index] ? index : -1;

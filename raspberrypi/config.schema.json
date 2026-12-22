@@ -533,7 +533,7 @@
               "default": 30,
               "minimum": 0,
               "maximum": 1440,
-              "description": "Once started, the heater is not stopped because of the temperature before this time. 0: no minimum."
+              "description": "Once started, the heater is not stopped because of the temperature before this time; the \"on\" LED blinks meanwhile. 0: no minimum."
             },
             "minOffTime": {
               "title": "Minimum rest time (minutes)",
@@ -541,23 +541,7 @@
               "default": 30,
               "minimum": 0,
               "maximum": 1440,
-              "description": "Once stopped, the heater is not restarted before this time. 0: no minimum."
-            },
-            "startDuration": {
-              "title": "Start-up duration (minutes)",
-              "type": "number",
-              "default": 15,
-              "minimum": 0,
-              "maximum": 1440,
-              "description": "The \"on\" LED blinks for this time after the heater is started. 0: no blinking."
-            },
-            "stopDuration": {
-              "title": "Shutdown duration (minutes)",
-              "type": "number",
-              "default": 15,
-              "minimum": 0,
-              "maximum": 1440,
-              "description": "The \"off\" LED blinks for this time after the heater is stopped. 0: no blinking."
+              "description": "Once stopped, the heater is not restarted before this time; the \"off\" LED blinks meanwhile. 0: no minimum."
             },
             "stoveCheck": {
               "title": "Heater check after (minutes)",
@@ -861,8 +845,6 @@
             "thermostats[].temperatureOffset",
             "thermostats[].minOnTime",
             "thermostats[].minOffTime",
-            "thermostats[].startDuration",
-            "thermostats[].stopDuration",
             "thermostats[].minTemperature",
             "thermostats[].maxTemperature",
             "thermostats[].interval",

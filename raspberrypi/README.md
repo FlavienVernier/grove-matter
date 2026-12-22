@@ -200,7 +200,7 @@ Un bouton (`button`) envoie un appui simple, double (deux appuis en moins de 0,4
 
 Un thermostat regroupe plusieurs modules : un capteur de température, le relais qui commande le
 chauffage, et en option un bouton marche/arrêt et deux LED qui montrent s'il est en marche ou
-à l'arrêt, et qui clignotent pendant le démarrage et l'extinction du chauffage. Dans l'app Maison, c'est un thermostat avec deux modes, *Arrêt* et *Chauffage*, et une
+à l'arrêt, et qui clignotent pendant les durées minimales de marche et d'arrêt. Dans l'app Maison, c'est un thermostat avec deux modes, *Arrêt* et *Chauffage*, et une
 température de consigne. On peut aussi l'utiliser avec Siri (« règle le chauffage sur 21 degrés »).
 
 Exemple avec une GrovePi+, un DHT11, le relais, un bouton, une LED verte et une LED rouge :
@@ -235,15 +235,13 @@ Exemple avec une GrovePi+, un DHT11, le relais, un bouton, une LED verte et une 
 | `heaterMode` | `onoff` | `onoff` : le relais reste fermé tant qu'il faut chauffer. `push` : le relais appuie sur le bouton marche/arrêt du chauffage |
 | `pulse` | `1` | Mode `push` : durée de l'appui en secondes (0,1 à 60) |
 | `buttonPort` | | Bouton : chaque appui met en marche ou arrête le thermostat |
-| `ledOnPort` | | LED allumée quand le thermostat est en marche (verte par exemple). Elle clignote pendant le démarrage du chauffage |
-| `ledOffPort` | | LED allumée quand il est à l'arrêt (rouge par exemple). Elle clignote pendant l'extinction du chauffage |
+| `ledOnPort` | | LED allumée quand le thermostat est en marche (verte par exemple). Elle clignote pendant `minOnTime` |
+| `ledOffPort` | | LED allumée quand il est à l'arrêt (rouge par exemple). Elle clignote pendant `minOffTime` |
 | `target` | `20` | Consigne au premier démarrage, ensuite c'est celle réglée dans Maison qui est gardée |
 | `hysteresis` | `0.5` | Chauffe sous consigne − 0,5 °C, s'arrête au-dessus de consigne + 0,5 °C |
 | `temperatureOffset` | `0` | Correction du capteur en °C (−10 à 10), ajoutée à chaque mesure : `2` s'il indique 2 °C de moins que la réalité, `-1.5` s'il indique 1,5 °C de trop. Maison, l'écran, le journal et la régulation utilisent la valeur corrigée |
 | `minOnTime` | `30` | Durée minimale de marche, en minutes : une fois démarré, le chauffage n'est pas arrêté à cause de la température avant ce délai. 0 = pas de minimum |
 | `minOffTime` | `30` | Durée minimale d'arrêt, en minutes : une fois arrêté, le chauffage n'est pas relancé avant ce délai. 0 = pas de minimum |
-| `startDuration` | `15` | Durée du démarrage du chauffage, en minutes : la LED `ledOnPort` clignote (1 s allumée, 1 s éteinte) pendant ce temps après la commande de démarrage. 0 = pas de clignotement |
-| `stopDuration` | `15` | Durée de l'extinction, en minutes : la LED `ledOffPort` clignote pendant ce temps après la commande d'arrêt. 0 = pas de clignotement |
 | `minTemperature` / `maxTemperature` | `10` / `30` | Plage de consigne proposée dans Maison |
 | `interval` | `30` s (DHT), `5` s sinon | Intervalle de lecture de la température |
 | `stoveCheck` | `30` | Contrôle du chauffage, en minutes : ce délai après un démarrage, la température doit avoir monté de `stoveRise` ; après un arrêt, elle ne doit plus monter. Sinon une alerte est écrite dans le [journal des événements](#journal-des-événements). 0 = pas de contrôle |
@@ -256,11 +254,11 @@ la pièce dépasse 21,5 °C avant, puis reste arrêté au moins 30 minutes. Mett
 *Arrêt* ou perdre la mesure de température arrête toujours le chauffage tout de suite. Pour un
 radiateur électrique, on peut mettre `0`.
 
-Le plugin ne connaît pas l'état réel du chauffage : le clignotement suit les durées
-`startDuration` et `stopDuration`, à régler sur celles du poêle. Pendant ce temps, l'autre LED
-continue d'indiquer si le thermostat est en marche. Quand la consigne est atteinte, on voit
-donc la LED verte fixe (thermostat en marche) et la rouge qui clignote (le poêle s'éteint),
-puis la verte seule.
+Une LED qui clignote (1 s allumée, 1 s éteinte) indique qu'une durée minimale est en cours :
+`ledOnPort` pendant `minOnTime` après un démarrage, `ledOffPort` pendant `minOffTime` après un
+arrêt. L'autre LED continue d'indiquer si le thermostat est en marche. Quand la consigne est
+atteinte, on voit donc la LED verte fixe (thermostat en marche) et la rouge qui clignote (pas de
+redémarrage possible pour l'instant), puis la verte seule. Une durée de 0 = pas de clignotement.
 
 Le relais ne chauffe que si le thermostat est en marche **et** que la température est trop
 basse. Si le capteur ne répond plus (3 lectures ratées de suite), le relais est coupé par

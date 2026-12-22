@@ -528,7 +528,7 @@ describe('GrovePiPlatform', () => {
       const ctx = await start({
         thermostats: [{
           name: 'Poêle', sensorPort: 'D7', heaterPort: 'D4', heaterMode: 'push', pulse: 2, ledOnPort: 'D5', ledOffPort: 'D6',
-          target: 20, minOnTime: 0, minOffTime: 0, startDuration: 2, stopDuration: 1, ...extra,
+          target: 20, minOnTime: 2, minOffTime: 1, ...extra,
         }],
       }, { bus, cached });
       platform = ctx.platform;
@@ -548,14 +548,14 @@ describe('GrovePiPlatform', () => {
       return { ctx, bus, fake: bus.grovepi, mode, leds, seconds };
     }
 
-    it('blinks ledOn while starting, then ledOff while shutting down', async () => {
+    it('blinks ledOn during the minimum run time, then ledOff during the minimum rest time', async () => {
       const { fake, mode, leds, seconds } = await setup();
       assert.deepEqual(await seconds(2), ['01', '01'], 'no blinking before any command');
       await mode.handleSetRequest(H.HEAT);
       assert.deepEqual(leds(), [1, 0]);
       assert.deepEqual(await seconds(4), ['00', '10', '00', '10']);
       await seconds(116);
-      assert.deepEqual(await seconds(3), ['10', '10', '10'], 'steady after startDuration');
+      assert.deepEqual(await seconds(3), ['10', '10', '10'], 'steady after minOnTime');
       const writes = fake.commands.length;
       await seconds(3);
       assert.equal(fake.commands.filter(([cmd], i) => i >= writes && cmd === 2).length, 0, 'no more LED writes');
@@ -564,22 +564,26 @@ describe('GrovePiPlatform', () => {
       assert.deepEqual(leds(), [0, 1]);
       assert.deepEqual(await seconds(4), ['00', '01', '00', '01']);
       await seconds(56);
-      assert.deepEqual(await seconds(2), ['01', '01'], 'steady after stopDuration');
+      assert.deepEqual(await seconds(2), ['01', '01'], 'steady after minOffTime');
     });
 
-    it('keeps ledOn lit while the heater shuts down because the room is warm', async () => {
+    it('keeps ledOn lit while ledOff blinks because the room is warm', async () => {
       const { ctx, fake, mode, seconds } = await setup();
       await mode.handleSetRequest(H.HEAT);
       fake.dht.set(7, { temperature: 21, humidity: 50 });
       await ctx.platform.controller.poll({ force: true });
       await flush();
-      assert.deepEqual(await seconds(3), ['10', '11', '10']);
+      assert.deepEqual(await seconds(3), ['00', '10', '00'], 'too warm, but still in the minimum run time');
+      await seconds(117); // the heater stops when the minimum run time ends
+      assert.equal(fake.commands.filter(([cmd, pin, v]) => cmd === 2 && pin === 4 && v === 1).length, 2);
+      const seen = await seconds(4);
+      assert.ok(seen.includes('11') && seen.includes('10'), 'ledOn lit, ledOff blinking');
       await seconds(57);
       assert.deepEqual(await seconds(2), ['10', '10']);
     });
 
-    it('does not blink with a duration of 0', async () => {
-      const { mode, seconds } = await setup({ startDuration: 0, stopDuration: 0 });
+    it('does not blink without minimum times, and ignores the former duration options', async () => {
+      const { mode, seconds } = await setup({ minOnTime: 0, minOffTime: 0, startDuration: 15, stopDuration: 15 });
       await mode.handleSetRequest(H.HEAT);
       assert.deepEqual(await seconds(3), ['10', '10', '10']);
     });
