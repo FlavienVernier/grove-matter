@@ -125,6 +125,7 @@ describe('normalizeConfig', () => {
     assert.equal(t.heaterMode, 'onoff');
     assert.equal(t.pulse, 1);
     assert.equal(t.temperatureOffset, 0);
+    assert.deepEqual([t.startDuration, t.stopDuration], [15, 15]);
     const text = problems.join('\n');
     for (const pattern of [/already used by "Lamp"/, /port A1 is already used\./, /"heaterPort" is missing/, /needs an analog port/, /"heaterMode" must be one of onoff, push/]) {
       assert.match(text, pattern);

@@ -337,14 +337,7 @@ export class GrovePiPlatform {
           await writeChecked(grovepi, heater, false, checked);
         }
       },
-      setLeds: async (on) => {
-        if (leds[0] !== null) {
-          await grovepi.digitalWrite(leds[0], on);
-        }
-        if (leds[1] !== null) {
-          await grovepi.digitalWrite(leds[1], !on);
-        }
-      },
+      leds: leds.map((pin) => (pin === null ? null : (lit, options) => grovepi.digitalWrite(pin, lit, options))),
     });
 
     // After 3 failed readings in a row the temperature becomes unknown and the

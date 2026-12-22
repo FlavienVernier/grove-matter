@@ -31,6 +31,8 @@ function describe(cmd, pin, v1) {
 /** A command slower than this is written to the journal (ms). */
 const SLOW_COMMAND = 500;
 
+const SILENT = Object.freeze({ write() {} });
+
 /** Reply of firmware 1.4 while it has not processed the command yet. */
 export const NOT_READY = 23;
 
@@ -107,19 +109,19 @@ export class GrovePi {
     return this.version;
   }
 
-  async #write(block) {
+  async #write(block, journal = this.journal) {
     const buffer = Buffer.from(block.map((v) => v & 0xff));
     let lastError;
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
         await this.bus.write(this.address, buffer);
         if (attempt > 1) {
-          this.journal.write('i2c', `${describe(...block)} : envoyé à la tentative ${attempt}/3.`);
+          journal.write('i2c', `${describe(...block)} : envoyé à la tentative ${attempt}/3.`);
         }
         return;
       } catch (error) {
         lastError = error;
-        this.journal.write('i2c', `${describe(...block)} : échec d'écriture I2C (tentative ${attempt}/3) : ${error.message}`);
+        journal.write('i2c', `${describe(...block)} : échec d'écriture I2C (tentative ${attempt}/3) : ${error.message}`);
         await this.sleep(3);
       }
     }
@@ -154,26 +156,28 @@ export class GrovePi {
   /**
    * Send a command and return the `replyLength` data bytes of the answer
    * (without the command echo), or null for a command without answer.
+   * `quiet` keeps it out of the journal, for a command repeated all the time.
    */
-  command(cmd, pin = 0, v1 = 0, v2 = 0, replyLength = 0) {
+  command(cmd, pin = 0, v1 = 0, v2 = 0, replyLength = 0, { quiet = false } = {}) {
+    const journal = quiet ? SILENT : this.journal;
     return this.queue.run(async () => {
       const start = Date.now();
       try {
-        return await this.#command(cmd, pin, v1, v2, replyLength);
+        return await this.#command(cmd, pin, v1, v2, replyLength, journal);
       } catch (error) {
-        this.journal.write('i2c', `${describe(cmd, pin, v1)} : commande en échec après ${Date.now() - start} ms : ${error.message}`);
+        journal.write('i2c', `${describe(cmd, pin, v1)} : commande en échec après ${Date.now() - start} ms : ${error.message}`);
         throw error;
       } finally {
         const elapsed = Date.now() - start;
         if (elapsed > SLOW_COMMAND && cmd !== CMD.DHT_READ) {
-          this.journal.write('i2c', `${describe(cmd, pin, v1)} : réponse lente (${elapsed} ms).`);
+          journal.write('i2c', `${describe(cmd, pin, v1)} : réponse lente (${elapsed} ms).`);
         }
       }
     });
   }
 
-  async #command(cmd, pin, v1, v2, replyLength) {
-    await this.#write([cmd, pin, v1, v2]);
+  async #command(cmd, pin, v1, v2, replyLength, journal) {
+    await this.#write([cmd, pin, v1, v2], journal);
     if (this.legacy) {
       await this.sleep(LEGACY_DELAY[cmd] ?? LEGACY_DELAY.default);
       if (replyLength === 0) {
@@ -206,8 +210,8 @@ export class GrovePi {
     return value === 1;
   }
 
-  async digitalWrite(pin, on) {
-    await this.command(CMD.DIGITAL_WRITE, pin, on ? 1 : 0);
+  async digitalWrite(pin, on, options) {
+    await this.command(CMD.DIGITAL_WRITE, pin, on ? 1 : 0, 0, 0, options);
   }
 
   /** @returns {Promise<number>} 0..1023 */

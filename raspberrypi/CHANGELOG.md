@@ -23,6 +23,8 @@ désormais `homebridge-grovepi` ; la plateforme s'appelle `GrovePi`.
   resynchronisation. Durées minimales de marche et d'arrêt (30 min par défaut) pour les
   poêles à granulés.
 - Correction du capteur du thermostat (`temperatureOffset`, 0 par défaut), ajoutée à chaque mesure.
+- LED du thermostat : clignotement (1 s / 1 s) pendant le démarrage et l'extinction du chauffage
+  (`startDuration` et `stopDuration`, 15 min par défaut). Une LED en panne ne bloque plus le relais.
 - Journal des événements (`grovepi-events.log`) : demandes et leur source, décisions du
   thermostat avec leur raison, chaque écriture de relais relue sur la carte (et réécrite si la
   carte ne suit pas), erreurs et nouvelles tentatives I²C, températures, démarrages et arrêts

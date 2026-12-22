@@ -3,7 +3,8 @@
  *  - a temperature sensor (DHT or analog) gives the current temperature;
  *  - a relay heats while the temperature is too low;
  *  - an optional button switches the thermostat on and off;
- *  - two optional LEDs show whether it is on (ledOn) or off (ledOff).
+ *  - two optional LEDs show whether it is on (ledOn) or off (ledOff), and
+ *    blink while the heater starts (ledOn) or shuts down (ledOff).
  *
  * In Apple Home it is a thermostat with two modes, Off and Heat, and a
  * target temperature. Heating starts below `target - hysteresis` and stops
@@ -28,12 +29,21 @@
  * "resync" switch in Apple Home inverts that assumed state when it no
  * longer matches the heater (someone pressed its button by hand...).
  *
+ * Blinking: the heater does not report its state, so it is assumed to be
+ * starting for `startDuration` minutes after a start command, and shutting
+ * down for `stopDuration` minutes after a stop command. The other LED keeps
+ * showing on/off meanwhile. The LEDs never hold back or fail the relay.
+ *
  * Everything is written to the event journal (requests, decisions and their
  * reasons, relay writes, temperatures). The "stove check" compares the
  * temperature `stoveCheck` minutes after a start (it must have risen by
  * `stoveRise`) or after a stop (it must no longer be rising), to tell a
  * heater that did not react from a program that did not ask.
  */
+
+/** The LEDs blink 1 s on, 1 s off. */
+export const BLINK_MS = 1000;
+
 export class ThermostatAccessory {
   /** Called after each change, set by the platform (LCD). */
   onStatusChange = () => {};
@@ -48,6 +58,13 @@ export class ThermostatAccessory {
   #checkTimer = null;
   /** Temperature check after a start or a stop: {heating, since, temperature, done} */
   #check = null;
+  #ledTimer = null;
+  /** Levels last sent to [ledOn, ledOff], null = unknown (to be written). */
+  #ledLevels = [null, null];
+  #blinkLit = true;
+  #ledWriting = false;
+  #ledFailed = false;
+  #relayBusy = false;
 
   /**
    * @param {object} platform  the GrovePiPlatform (log, api)
@@ -56,7 +73,8 @@ export class ThermostatAccessory {
    * @param {object} io
    * @param {(on: boolean) => Promise<void>} io.setHeater  closes (true) or opens the relay
    * @param {() => Promise<void>} io.pulse    push mode: closes the relay for `pulse` seconds
-   * @param {(on: boolean) => Promise<void>} io.setLeds   true = thermostat on
+   * @param {Array<((lit: boolean, options: {quiet: boolean}) => Promise<void>)|null>} io.leds
+   *   writes ledOn and ledOff, null when there is no such LED
    */
   constructor(platform, accessory, entry, io) {
     const { Service, Characteristic } = platform.api.hap;
@@ -170,7 +188,7 @@ export class ThermostatAccessory {
       + `${offset ? `correction du capteur ${offset > 0 ? '+' : ''}${offset} °C, ` : ''}`
       + `dernier changement ${this.since ? new Date(this.since).toLocaleString('fr-FR') : 'inconnu'}.`);
     await this.#serial(async () => {
-      await this.io.setLeds(this.on);
+      await this.#showLeds({ force: true });
       if (this.push) {
         // Release the push button, without changing the assumed heater state.
         await this.io.setHeater(false);
@@ -241,11 +259,16 @@ export class ThermostatAccessory {
     } else {
       this.#journal('decision', `relais remis à ${heating ? 'marche' : 'arrêt'} au démarrage : ${reason}.`);
     }
-    if (this.push) {
-      this.#journal('relay', `appui de ${this.entry.pulse} s sur le bouton du chauffage ${heating ? 'pour le démarrer' : 'pour l\'arrêter'}.`);
-      await this.io.pulse();
-    } else {
-      await this.io.setHeater(heating);
+    this.#relayBusy = true;
+    try {
+      if (this.push) {
+        this.#journal('relay', `appui de ${this.entry.pulse} s sur le bouton du chauffage ${heating ? 'pour le démarrer' : 'pour l\'arrêter'}.`);
+        await this.io.pulse();
+      } else {
+        await this.io.setHeater(heating);
+      }
+    } finally {
+      this.#relayBusy = false;
     }
     if (change) {
       this.log.info(`${this.entry.name}: heating ${heating ? 'on' : 'off'}`
@@ -255,6 +278,65 @@ export class ThermostatAccessory {
     }
     this.heating = heating;
     this.#save();
+    if (change) {
+      this.#blinkLit = true;
+      await this.#showLeds();
+    }
+  }
+
+  /** Index of the LED that must blink now (0 = ledOn: starting, 1 = ledOff: shutting down), or -1. */
+  #blinkingLed() {
+    const minutes = this.heating ? this.entry.startDuration : this.entry.stopDuration;
+    const active = this.since > 0 && Date.now() < this.since + minutes * 60_000;
+    const index = this.heating ? 0 : 1;
+    return active && this.io.leds[index] ? index : -1;
+  }
+
+  /**
+   * Write the LEDs whose level must change. Never throws: a failed write is
+   * tried again at the next tick, and must not prevent the relay from working.
+   * `force` writes both, even when they should already be right.
+   */
+  async #showLeds({ force = false, quiet = false } = {}) {
+    const blinking = this.#blinkingLed();
+    const levels = [this.on, !this.on];
+    if (blinking >= 0) {
+      levels[blinking] = this.#blinkLit;
+    }
+    let failure = null;
+    this.#ledWriting = true;
+    for (const [i, write] of this.io.leds.entries()) {
+      if (write && (force || this.#ledLevels[i] !== levels[i])) {
+        this.#ledLevels[i] = levels[i];
+        try {
+          await write(levels[i], { quiet });
+        } catch (error) {
+          this.#ledLevels[i] = null;
+          failure = error;
+        }
+      }
+    }
+    this.#ledWriting = false;
+    if (failure && !this.#ledFailed) {
+      this.log.warn(`${this.entry.name}: unable to write the LEDs (${failure.message}), trying again every second.`);
+    }
+    this.#ledFailed = failure !== null;
+    if (blinking >= 0 || failure) {
+      this.#ledTimer ??= setInterval(() => this.#ledTick(), BLINK_MS);
+      this.#ledTimer.unref?.();
+    } else {
+      clearInterval(this.#ledTimer);
+      this.#ledTimer = null;
+    }
+  }
+
+  /** Every second while a LED blinks. Leaves the I²C bus to the relay while it is being switched. */
+  #ledTick() {
+    if (this.#relayBusy || this.#ledWriting) {
+      return;
+    }
+    this.#blinkLit = !this.#blinkLit;
+    this.#showLeds({ quiet: true });
   }
 
   #startCheck(heating, temperature) {
@@ -378,7 +460,7 @@ export class ThermostatAccessory {
         this.on = on;
         this.#save();
         this.log.info(`${this.entry.name}: thermostat ${on ? 'on' : 'off'}`);
-        await this.io.setLeds(on);
+        await this.#showLeds({ force: true });
         await this.#regulate();
       });
     } catch (error) {
@@ -442,5 +524,6 @@ export class ThermostatAccessory {
     clearTimeout(this.#waitTimer);
     clearTimeout(this.#checkTimer);
     clearInterval(this.#temperatureTimer);
+    clearInterval(this.#ledTimer);
   }
 }

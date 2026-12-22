@@ -514,6 +514,132 @@ describe('GrovePiPlatform', () => {
     });
   });
 
+  describe('thermostat LEDs', () => {
+    const H = Characteristic.TargetHeatingCoolingState;
+    const flush = async () => {
+      for (let i = 0; i < 20; i++) {
+        await new Promise(setImmediate);
+      }
+    };
+
+    async function setup(extra = {}, { bus = FakeI2c.withGrovePi(), cached } = {}) {
+      mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000_000 });
+      bus.grovepi.dht.set(7, { temperature: 18, humidity: 50 });
+      const ctx = await start({
+        thermostats: [{
+          name: 'Poêle', sensorPort: 'D7', heaterPort: 'D4', heaterMode: 'push', pulse: 2, ledOnPort: 'D5', ledOffPort: 'D6',
+          target: 20, minOnTime: 0, minOffTime: 0, startDuration: 2, stopDuration: 1, ...extra,
+        }],
+      }, { bus, cached });
+      platform = ctx.platform;
+      const accessory = cached ? ctx.api.updated[0] : byName(ctx.api.registered, 'Poêle');
+      const mode = accessory.getService(Service.Thermostat).getCharacteristic(H);
+      const leds = () => [bus.grovepi.outputs.get(5), bus.grovepi.outputs.get(6)];
+      /** [ledOn, ledOff] after each of the next `n` seconds. */
+      const seconds = async (n) => {
+        const seen = [];
+        for (let i = 0; i < n; i++) {
+          mock.timers.tick(1000);
+          await flush();
+          seen.push(leds().join(''));
+        }
+        return seen;
+      };
+      return { ctx, bus, fake: bus.grovepi, mode, leds, seconds };
+    }
+
+    it('blinks ledOn while starting, then ledOff while shutting down', async () => {
+      const { fake, mode, leds, seconds } = await setup();
+      assert.deepEqual(await seconds(2), ['01', '01'], 'no blinking before any command');
+      await mode.handleSetRequest(H.HEAT);
+      assert.deepEqual(leds(), [1, 0]);
+      assert.deepEqual(await seconds(4), ['00', '10', '00', '10']);
+      await seconds(116);
+      assert.deepEqual(await seconds(3), ['10', '10', '10'], 'steady after startDuration');
+      const writes = fake.commands.length;
+      await seconds(3);
+      assert.equal(fake.commands.filter(([cmd], i) => i >= writes && cmd === 2).length, 0, 'no more LED writes');
+
+      await mode.handleSetRequest(H.OFF);
+      assert.deepEqual(leds(), [0, 1]);
+      assert.deepEqual(await seconds(4), ['00', '01', '00', '01']);
+      await seconds(56);
+      assert.deepEqual(await seconds(2), ['01', '01'], 'steady after stopDuration');
+    });
+
+    it('keeps ledOn lit while the heater shuts down because the room is warm', async () => {
+      const { ctx, fake, mode, seconds } = await setup();
+      await mode.handleSetRequest(H.HEAT);
+      fake.dht.set(7, { temperature: 21, humidity: 50 });
+      await ctx.platform.controller.poll({ force: true });
+      await flush();
+      assert.deepEqual(await seconds(3), ['10', '11', '10']);
+      await seconds(57);
+      assert.deepEqual(await seconds(2), ['10', '10']);
+    });
+
+    it('does not blink with a duration of 0', async () => {
+      const { mode, seconds } = await setup({ startDuration: 0, stopDuration: 0 });
+      await mode.handleSetRequest(H.HEAT);
+      assert.deepEqual(await seconds(3), ['10', '10', '10']);
+    });
+
+    it('writes no LED while the relay presses the button', async () => {
+      const { fake, mode, seconds } = await setup();
+      await mode.handleSetRequest(H.HEAT);
+      await seconds(1);
+      let release;
+      GrovePiPlatform.sleep = (ms) => (ms === 2000 ? new Promise((r) => { release = r; }) : Promise.resolve());
+      try {
+        const done = mode.handleSetRequest(H.OFF);
+        await flush();
+        assert.equal(fake.outputs.get(4), 1, 'button pressed');
+        const before = fake.commands.length;
+        await seconds(3);
+        assert.deepEqual(fake.commands.slice(before).filter(([cmd]) => cmd === 2), []);
+        release();
+        await done;
+        assert.equal(fake.outputs.get(4), 0, 'button released');
+      } finally {
+        GrovePiPlatform.sleep = noSleep;
+      }
+    });
+
+    it('still switches the relay when the LEDs cannot be written, and recovers', async () => {
+      const { ctx, bus, fake, mode, leds, seconds } = await setup();
+      const write = bus.write.bind(bus);
+      let broken = true;
+      bus.write = async (address, buffer) => {
+        if (broken && buffer[0] === 2 && [5, 6].includes(buffer[1])) {
+          throw new Error('EIO');
+        }
+        return write(address, buffer);
+      };
+      const lines = [];
+      ctx.platform.controller.grovepi.journal = { write: (category, message) => lines.push(message) };
+      await mode.handleSetRequest(H.HEAT);
+      assert.deepEqual(fake.commands.filter(([cmd, pin]) => cmd === 2 && pin === 4).map(([, , v]) => v), [0, 1, 0]);
+      const logged = lines.length;
+      await seconds(10);
+      assert.equal(lines.length, logged, 'the blinking does not fill the journal');
+      assert.equal(ctx.log.lines.filter((l) => /unable to write the LEDs/.test(l)).length, 1);
+      broken = false;
+      await seconds(2);
+      assert.equal(leds()[1], 0);
+      const [a, b] = await seconds(2);
+      assert.notEqual(a, b, 'blinking again');
+    });
+
+    it('resumes blinking after a restart of Homebridge', async () => {
+      const first = await setup();
+      await first.mode.handleSetRequest(H.HEAT);
+      await first.ctx.platform.shutdown();
+      mock.timers.reset();
+      const second = await setup({}, { cached: first.ctx.api.registered });
+      assert.deepEqual(await second.seconds(3), ['00', '10', '00']);
+    });
+  });
+
   describe('LCD', () => {
     /** Wait until everything queued for the LCD has been written. */
     const lcdIdle = (ctx) => ctx.platform.display.lcd.queue.run(() => {});
