@@ -278,6 +278,10 @@ apparaît dans l'app Maison avec le thermostat : l'activer inverse l'état suppo
 sur le bouton, puis le thermostat régule à nouveau (et appuie si le chauffage doit changer).
 L'interrupteur se remet tout seul sur arrêt au bout d'une seconde.
 
+Cet interrupteur n'allume pas le chauffage : pour cela, utiliser le thermostat. Activé alors que
+l'état supposé est juste, il le fausse. Si l'app Maison ne montre que lui, ouvrir les réglages
+de la vignette et afficher les commandes en vignettes séparées.
+
 Exemple : le thermostat croit le chauffage allumé, mais il est éteint. On active « Chauffage
 resynchro » : le plugin le considère éteint ; s'il fait trop froid, il appuie une fois et le
 chauffage se rallume.

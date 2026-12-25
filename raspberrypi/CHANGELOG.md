@@ -25,6 +25,8 @@ désormais `homebridge-grovepi` ; la plateforme s'appelle `GrovePi`.
 - Correction du capteur du thermostat (`temperatureOffset`, 0 par défaut), ajoutée à chaque mesure.
 - LED du thermostat : clignotement (1 s / 1 s) pendant les durées minimales de marche et d'arrêt
   (`minOnTime` et `minOffTime`). Une LED en panne ne bloque plus le relais.
+- Thermostat en mode `push` : déclaré service principal, pour que l'app Maison montre le thermostat
+  et non l'interrupteur « resynchro » ; cet interrupteur porte désormais son propre nom.
 - Journal des événements (`grovepi-events.log`) : demandes et leur source, décisions du
   thermostat avec leur raison, chaque écriture de relais relue sur la carte (et réécrite si la
   carte ne suit pas), erreurs et nouvelles tentatives I²C, températures, démarrages et arrêts

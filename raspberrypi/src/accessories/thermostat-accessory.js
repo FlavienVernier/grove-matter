@@ -106,6 +106,9 @@ export class ThermostatAccessory {
 
     this.service = accessory.getService(Service.Thermostat) ?? accessory.addService(Service.Thermostat, entry.name);
     this.service.setCharacteristic(C.Name, entry.name);
+    // Without a primary service, Apple Home chooses by itself which service
+    // the tile shows, and may show the resync switch instead.
+    this.service.setPrimaryService(true);
 
     const { OFF, HEAT } = C.TargetHeatingCoolingState;
     this.service.getCharacteristic(C.TargetHeatingCoolingState)
@@ -142,6 +145,12 @@ export class ThermostatAccessory {
       const resyncName = `${entry.name} resynchro`;
       this.resyncService = resync ?? accessory.addService(Service.Switch, resyncName, 'resync');
       this.resyncService.setCharacteristic(C.Name, resyncName);
+      // Apple Home ignores Name and shows the name of the accessory, so the
+      // switch looks like the heater's own. Only set once: it can be renamed there.
+      if (!this.resyncService.testCharacteristic(C.ConfiguredName)) {
+        this.resyncService.addOptionalCharacteristic(C.ConfiguredName);
+        this.resyncService.setCharacteristic(C.ConfiguredName, resyncName);
+      }
       this.resyncService.getCharacteristic(C.On)
         .onGet(() => false)
         .onSet((value) => {

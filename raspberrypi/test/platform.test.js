@@ -437,6 +437,20 @@ describe('GrovePiPlatform', () => {
       assert.equal(resync.getCharacteristic(Characteristic.On).value, false);
     });
 
+    it('shows as a thermostat, with a resync switch that keeps its own name', async () => {
+      const first = await setup();
+      assert.equal(first.thermostat.isPrimaryService, true);
+      assert.equal(first.resync.isPrimaryService, false);
+      assert.equal(first.resync.getCharacteristic(Characteristic.ConfiguredName).value, 'Chauffage resynchro');
+      // Renamed in Apple Home: kept across a restart.
+      first.resync.updateCharacteristic(Characteristic.ConfiguredName, 'Ne pas toucher');
+      await first.ctx.platform.shutdown();
+
+      const second = await setup({ cached: first.ctx.api.registered });
+      assert.equal(second.thermostat.isPrimaryService, true);
+      assert.equal(second.resync.getCharacteristic(Characteristic.ConfiguredName).value, 'Ne pas toucher');
+    });
+
     it('has no resync switch in on/off mode', async () => {
       const bus = FakeI2c.withGrovePi();
       bus.grovepi.dht.set(7, { temperature: 18, humidity: 50 });
