@@ -27,6 +27,8 @@ désormais `homebridge-grovepi` ; la plateforme s'appelle `GrovePi`.
   (`minOnTime` et `minOffTime`). Une LED en panne ne bloque plus le relais.
 - Thermostat en mode `push` : déclaré service principal, pour que l'app Maison montre le thermostat
   et non l'interrupteur « resynchro » ; cet interrupteur porte désormais son propre nom.
+- Resynchro : ne corrige que l'état supposé. Thermostat à l'arrêt, elle ne provoque plus aucun appui
+  sur le bouton du chauffage (même comportement sur Arduino).
 - Journal des événements (`grovepi-events.log`) : demandes et leur source, décisions du
   thermostat avec leur raison, chaque écriture de relais relue sur la carte (et réécrite si la
   carte ne suit pas), erreurs et nouvelles tentatives I²C, températures, démarrages et arrêts

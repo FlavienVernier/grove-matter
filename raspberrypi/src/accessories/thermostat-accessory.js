@@ -27,7 +27,9 @@
  * heater for `pulse` seconds. The heater state cannot be read back, so the
  * plugin remembers the state it assumes (kept across restarts), and a
  * "resync" switch in Apple Home inverts that assumed state when it no
- * longer matches the heater (someone pressed its button by hand...).
+ * longer matches the heater (someone pressed its button by hand...). It
+ * corrects the plugin, not the heater: while the thermostat is off, nothing
+ * is pressed until it is switched on again.
  *
  * Blinking: ledOn blinks for minOnTime after a start, ledOff for minOffTime
  * after a stop, so a blinking LED means that the temperature cannot switch
@@ -93,6 +95,8 @@ export class ThermostatAccessory {
     this.push = entry.heaterMode === 'push';
     // Push mode: the state the heater is assumed to be in.
     this.heating = this.push && saved.heating === true;
+    // Resynced while the thermostat is off: no press until it is switched on.
+    this.resynced = this.push && saved.resynced === true;
     // When the heater last started or stopped (ms since epoch, 0 = unknown).
     this.since = Number.isFinite(saved.since) && saved.since <= Date.now() ? saved.since : 0;
     this.target = Number.isFinite(saved.target)
@@ -176,7 +180,7 @@ export class ThermostatAccessory {
   }
 
   #save() {
-    this.accessory.context.saved = { on: this.on, target: this.target, since: this.since, ...(this.push ? { heating: this.heating } : {}) };
+    this.accessory.context.saved = { on: this.on, target: this.target, since: this.since, ...(this.push ? { heating: this.heating, resynced: this.resynced } : {}) };
   }
 
   /** "Poêle : 19.5 °C, consigne 20 °C ±0.5, thermostat marche, chauffe oui" */
@@ -231,6 +235,9 @@ export class ThermostatAccessory {
 
   /** Decide whether to heat, and switch the relay if needed. */
   async #regulate(force = false) {
+    if (this.resynced && !this.on) {
+      return;
+    }
     let heating = this.heating;
     let reason;
     const temperature = this.reading?.temperature;
@@ -425,8 +432,10 @@ export class ThermostatAccessory {
 
   /**
    * Push mode: the heater is not in the state we assume. Invert the
-   * assumed state without pressing its button, then regulate again
-   * (which presses it if the heater must change).
+   * assumed state without pressing its button. While the thermostat is off
+   * that is all: the heater is not pressed to match it, which would light a
+   * heater that is really off. While it is on, it goes on regulating from
+   * the corrected state.
    */
   resync(source = 'programme') {
     clearTimeout(this.#resyncTimer);
@@ -436,13 +445,15 @@ export class ThermostatAccessory {
     }, 1000);
     return this.#serial(async () => {
       this.heating = !this.heating;
+      this.resynced = !this.on;
       // We do not know when the heater really changed: no minimum time applies.
       this.since = 0;
       this.#check = null;
       clearTimeout(this.#checkTimer);
       this.#save();
       this.#journal('request', `resynchro (${source}) : le chauffage ne correspondait pas à l'état supposé, `
-        + `il est maintenant supposé ${this.heating ? 'en marche' : 'à l\'arrêt'}.`);
+        + `il est maintenant supposé ${this.heating ? 'en marche' : 'à l\'arrêt'}.`
+        + `${this.on ? '' : ' Thermostat à l\'arrêt : aucun appui sur le bouton du chauffage.'}`);
       this.log.warn(`${this.entry.name}: heater now assumed ${this.heating ? 'on' : 'off'} (resync).`);
       await this.#regulate();
     })
@@ -467,6 +478,9 @@ export class ThermostatAccessory {
       await this.#serial(async () => {
         this.#journal('request', `thermostat ${on ? 'MARCHE' : 'ARRÊT'} demandé (${source}).`);
         this.on = on;
+        if (on) {
+          this.resynced = false;
+        }
         this.#save();
         this.log.info(`${this.entry.name}: thermostat ${on ? 'on' : 'off'}`);
         await this.#showLeds({ force: true });

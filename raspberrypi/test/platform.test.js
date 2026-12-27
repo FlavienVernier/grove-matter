@@ -437,6 +437,30 @@ describe('GrovePiPlatform', () => {
       assert.equal(resync.getCharacteristic(Characteristic.On).value, false);
     });
 
+    it('never presses after a resync while the thermostat is off', async () => {
+      const first = await setup();
+      await first.resync.getCharacteristic(Characteristic.On).handleSetRequest(true);
+      await new Promise(setImmediate);
+      assert.equal(first.thermostat.getCharacteristic(C).value, C.HEAT, 'assumed on');
+      // Neither a new reading, a target nor "off" again (evening automation) presses.
+      first.fake.dht.set(7, { temperature: 21, humidity: 50 });
+      await first.ctx.platform.controller.poll({ force: true });
+      await first.thermostat.getCharacteristic(Characteristic.TargetTemperature).handleSetRequest(19);
+      await first.thermostat.getCharacteristic(H).handleSetRequest(H.OFF);
+      await new Promise(setImmediate);
+      assert.deepEqual(first.relay(), [0]);
+      await first.ctx.platform.shutdown();
+
+      // Nor a restart. On then off stops the heater, with one press.
+      const second = await setup({ cached: first.ctx.api.registered });
+      assert.deepEqual(second.relay(), [0]);
+      await second.thermostat.getCharacteristic(H).handleSetRequest(H.HEAT);
+      assert.deepEqual(second.relay(), [0], '18 < 18.5: already heating');
+      await second.thermostat.getCharacteristic(H).handleSetRequest(H.OFF);
+      assert.deepEqual(second.relay(), [0, 1, 0]);
+      assert.equal(second.thermostat.getCharacteristic(C).value, C.OFF);
+    });
+
     it('shows as a thermostat, with a resync switch that keeps its own name', async () => {
       const first = await setup();
       assert.equal(first.thermostat.isPrimaryService, true);

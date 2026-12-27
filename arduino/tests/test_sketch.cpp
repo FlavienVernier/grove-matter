@@ -65,7 +65,7 @@ static void boot(const char* config, bool keepFlash = false)
   memset(sim::pins, 0, sizeof(sim::pins));
   sim::serial.clear();
   sim::sensorOk = true;
-  thermostatOn = heating = held = pulsing = woken = false;
+  thermostatOn = heating = held = resynced = pulsing = woken = false;
   sensorKnown = haveTemperature = matterReady = false;
   failedReadings = 0;
   waitMs = 0;
@@ -149,6 +149,26 @@ static void testStove()
   matterResync.on = true;
   run(3);
   CHECK(heating && !held && presses == 1 && !matterResync.on);
+}
+
+// Resync while the thermostat is off: only the assumed state changes.
+static void testResyncWhileOff()
+{
+  sim::temperature = 14;
+  boot(STOVE);
+  run(5);
+  matterResync.on = true;
+  run(60);
+  CHECK(heating && resynced && presses == 0);
+  boot(STOVE, true);                                       // kept across a restart
+  run(60);
+  CHECK(heating && presses == 0);
+  matterThermostat.mode = MatterThermostat::HEAT;
+  run(5);
+  CHECK(heating && !resynced && presses == 0);             // already heating
+  matterThermostat.mode = MatterThermostat::OFF;
+  run(5);
+  CHECK(!heating && presses == 1);
 }
 
 static void testLongUptime()
@@ -253,6 +273,7 @@ int main(int argc, char** argv)
     return printSettings();
   }
   testStove();
+  testResyncWhileOff();
   testLongUptime();
   testButtonAndRanger();
   testOnOffWithoutOptions();

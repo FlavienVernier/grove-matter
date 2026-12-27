@@ -50,6 +50,7 @@ float target = 20;
 bool heating = false;        // relay closed (onoff) or assumed heater state (push)
 uint32_t heatingSince = 0;   // millis() of the last heater change
 bool held = false;           // a minimum run or rest time is running (LED blinking)
+bool resynced = false;       // resynced while off: no press until the thermostat is switched on
 uint32_t waitMs = 0;         // > 0 while a minimum time holds the heater
 
 bool sensorKnown = false;     // false until the first reading (or 3 failures)
@@ -78,7 +79,8 @@ struct Saved {
   uint8_t heating;
   int16_t target10;
   uint8_t held;
-  uint8_t unused[3];
+  uint8_t resynced;
+  uint8_t unused[2];
 };
 static const uint32_t SAVED_MAGIC = 0x47524F57;
 Saved lastSaved;
@@ -96,6 +98,7 @@ void loadState()
     thermostatOn = s.on;
     heating = settings.push && s.heating;
     held = s.held;
+    resynced = settings.push && s.resynced;
     target = clampTarget(s.target10 / 10.0f);
   }
   lastSaved = s;
@@ -103,7 +106,7 @@ void loadState()
 
 void saveState()
 {
-  Saved s = { SAVED_MAGIC, thermostatOn, (uint8_t)(settings.push && heating), (int16_t)lroundf(target * 10), held, { 0, 0, 0 } };
+  Saved s = { SAVED_MAGIC, thermostatOn, (uint8_t)(settings.push && heating), (int16_t)lroundf(target * 10), held, resynced, { 0, 0 } };
   if (memcmp(&s, &lastSaved, sizeof(s)) != 0) {
     EEPROM.put(0, s);
     lastSaved = s;
@@ -190,6 +193,9 @@ void regulate()
   if (pulsing || !sensorKnown) {
     return;                        // one press at a time; nothing before the first reading
   }
+  if (resynced && !thermostatOn) {
+    return;
+  }
   bool wanted = heating;
   bool mustStop = !thermostatOn || !haveTemperature;
   if (mustStop) {
@@ -224,6 +230,7 @@ void setThermostatOn(bool on)
     return;
   }
   thermostatOn = on;
+  if (on) resynced = false;
   Serial.printf("Thermostat %s\n", on ? "on" : "off");
   saveState();
   setLeds();
@@ -231,9 +238,12 @@ void setThermostatOn(bool on)
 }
 
 // The heater is not in the state we assume: invert it without pressing.
+// While the thermostat is off that is all: pressing "to stop" would light a
+// heater that is really off. While it is on, it regulates from the new state.
 void resync()
 {
   heating = !heating;
+  resynced = !thermostatOn;
   held = false;                    // unknown start: no minimum time applies
   check.pending = false;
   saveState();

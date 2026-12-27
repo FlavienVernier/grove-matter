@@ -274,8 +274,15 @@ le changer.
 
 Si quelqu'un appuie sur le bouton du chauffage à la main, ou si un appui est raté, l'état
 supposé ne correspond plus à la réalité. Pour corriger, un interrupteur « *nom* resynchro »
-apparaît dans l'app Maison avec le thermostat : l'activer inverse l'état supposé sans appuyer
-sur le bouton, puis le thermostat régule à nouveau (et appuie si le chauffage doit changer).
+apparaît dans l'app Maison avec le thermostat : l'activer corrige l'état retenu par le
+plugin, pas le chauffage :
+
+- thermostat à l'arrêt : aucun appui, ni sur le moment ni plus tard, tant que le thermostat n'est
+  pas remis en marche. Pour éteindre un chauffage resté allumé, faire la resynchro, puis passer le
+  thermostat sur *Chauffer* et de nouveau sur *Arrêt* ;
+- thermostat en marche : il continue à réguler à partir de l'état corrigé, et appuie donc si le
+  chauffage doit changer.
+
 L'interrupteur se remet tout seul sur arrêt au bout d'une seconde.
 
 Cet interrupteur n'allume pas le chauffage : pour cela, utiliser le thermostat. Activé alors que

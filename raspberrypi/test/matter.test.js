@@ -214,7 +214,7 @@ describe('Matter', () => {
       const resync = ctx.matter.byName('Chauffage').parts.find((p) => p.id === 'resync');
       assert.equal(resync.displayName, 'Chauffage resynchro');
       await ctx.matter.command('Chauffage', 'onOff', 'on', undefined, 'resync');
-      assert.equal(ctx.platform.handlers[0].heating, false, 'assumed on, then stopped: the thermostat is off');
+      assert.equal(ctx.platform.handlers[0].heating, true, 'assumed on, not pressed: the thermostat is off');
       assert.match(ctx.log.lines.join('\n'), /heater now assumed on \(resync\)/);
     });
   });
