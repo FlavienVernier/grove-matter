@@ -281,7 +281,9 @@ plugin, pas le chauffage :
   appui. Le remettre sur *Arrêt* éteint le chauffage ; changer la consigne le laisse réguler. Sans
   demande dans les 10 minutes, il revient seul sur *Arrêt*, sans appui : une resynchro activée par
   erreur ne peut donc pas faire allumer le chauffage par un arrêt programmé plus tard. Une seconde
-  resynchro annule la première ;
+  resynchro annule la première. Le plugin ne connaît jamais l'état réel du chauffage : si la
+  resynchro est activée par erreur, chauffage éteint, un arrêt demandé pendant ces 10 minutes
+  l'allume ;
 - thermostat en marche : il continue à réguler à partir de l'état corrigé, et appuie donc si le
   chauffage doit changer.
 
