@@ -66,7 +66,8 @@ DEFAULTS = {
         'actif': True,
         'delai_apres_arret': 60,  # min : inertie du poêle après l'arrêt, ignorée
         'fenetre': 45,            # min : la hausse est mesurée sur cette durée
-        'seuil': 0.5,             # °C
+        'seuil': 0.5,             # °C : hausse rapide
+        'hausse_totale': 1.0,     # °C : hausse lente depuis le plus bas de l'arrêt (0 = pas de contrôle)
     },
     'pas_de_hausse_poele_allume': {
         'actif': True,
@@ -464,26 +465,41 @@ class Detecteur:
         return lisse
 
     def hausse_poele_eteint(self, nom, serie):
+        """Deux façons de repérer un réchauffement alors que le poêle est éteint, passé son
+        inertie : une hausse rapide (`seuil` en `fenetre`), ou une hausse lente mais continue
+        (`hausse_totale` depuis le point le plus bas de la période d'arrêt). Un poêle éteint
+        ne peut que laisser la pièce refroidir."""
         r = self.regle('hausse_poele_eteint')
         delai, fenetre, seuil = r['delai_apres_arret'] * 60, r['fenetre'] * 60, r['seuil']
+        totale = r['hausse_totale']
         lisse = self.lisser(serie)
+        plus_bas = {}  # début de la période d'arrêt -> mesure la plus basse depuis la fin de l'inertie
         decl = []
         for k, m in enumerate(serie):
             if m.chauffe != 0 or m.temperature is None or m.ts - m.depuis < delai:
                 continue
+            bas_periode = plus_bas.get(m.depuis)
+            if bas_periode is None or lisse[m.ts] < lisse[bas_periode.ts]:
+                plus_bas[m.depuis] = m
             debut = max(m.depuis + delai, m.ts - fenetre)
             avant = [p for p in serie[:k] if p.ts >= debut and p.depuis == m.depuis and p.temperature is not None]
-            if not avant:
+            candidats = []
+            if avant:
+                bas = min(avant, key=lambda p: lisse[p.ts])
+                if lisse[m.ts] - lisse[bas.ts] >= seuil:
+                    candidats.append(bas)
+            if bas_periode is not None and totale > 0 and lisse[m.ts] - lisse[bas_periode.ts] >= totale:
+                candidats.append(bas_periode)
+            if not candidats:
                 continue
-            bas = min(avant, key=lambda p: lisse[p.ts])
+            bas = min(candidats, key=lambda p: lisse[p.ts] - (p.ts - m.ts) * 1e-9)
             hausse = lisse[m.ts] - lisse[bas.ts]
-            if hausse >= seuil:
-                decl.append(Declenchement(m.ts, hausse, (
-                    f'{nom} : la température monte de {signe(hausse)} en {duree(m.ts - bas.ts)} '
-                    f'({lisse[bas.ts]:g} → {lisse[m.ts]:g} °C) alors que le poêle est éteint depuis '
-                    f'{duree(m.ts - m.depuis)}. Poêle resté allumé (appui non pris en compte, contact '
-                    'de relais collé, état supposé faux : utiliser la resynchro), ou autre source de '
-                    'chaleur (soleil, autre chauffage, cuisine) ?')))
+            decl.append(Declenchement(m.ts, hausse, (
+                f'{nom} : la température monte de {signe(hausse)} en {duree(m.ts - bas.ts)} '
+                f'({lisse[bas.ts]:g} → {lisse[m.ts]:g} °C) alors que le poêle est éteint depuis '
+                f'{duree(m.ts - m.depuis)} (arrêt à {heure(m.depuis)}). Poêle resté allumé (appui non pris '
+                'en compte, contact de relais collé, état supposé faux : utiliser la resynchro), ou autre '
+                'source de chaleur (soleil, autre chauffage, cuisine) ?')))
         return grouper('hausse_poele_eteint', nom, decl, max(fenetre, 1800))
 
     def pas_de_hausse_poele_allume(self, nom, serie):

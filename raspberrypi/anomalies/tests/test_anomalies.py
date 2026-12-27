@@ -151,6 +151,52 @@ class Detection(Base):
         anomalies = self.analyser(ga.horodatage('2026-12-01 09:40:00', '+01:00'))
         self.assertEqual(self.regles(anomalies), ['hausse_poele_eteint'])
 
+    def soiree_poele_eteint(self, temperature, pas=0.1):
+        """Thermostat mis sur Arrêt à 17:44 (appui pour arrêter le poêle), puis une mesure
+        toutes les 5 min jusqu'à 23:00 : temperature(minute du jour) -> °C."""
+        lignes = [
+            '2026-12-25 17:44:00.000 +01:00 DEMANDE   Poêle : thermostat ARRÊT demandé (HomeKit).',
+            "2026-12-25 17:44:00.010 +01:00 DECISION  Poêle : ARRÊTER le chauffage : thermostat à l'arrêt.",
+            "2026-12-25 17:44:00.011 +01:00 RELAIS    Poêle : appui de 1 s sur le bouton du chauffage pour l'arrêter.",
+        ]
+        for minute in range(17 * 60 + 45, 23 * 60 + 1, 5):
+            t = round(round(temperature(minute) / pas) * pas, 1)
+            lignes.append(f'2026-12-25 {minute // 60:02d}:{minute % 60:02d}:00.500 +01:00 TEMP      Poêle : {t} °C, '
+                          'consigne 20 °C ±0.5, thermostat arrêt, chauffe non (supposé)')
+        self.ecrire(lignes)
+        Path(self.reglages['base']).unlink(missing_ok=True)
+        return [a for a in self.analyser(ga.horodatage('2026-12-25 23:00:00', '+01:00'))
+                if a[0] == 'hausse_poele_eteint']
+
+    def test_cas_du_25_decembre(self):
+        # Cas réel : le Pi croit le poêle éteint depuis 17:44 (thermostat sur Arrêt) alors qu'il
+        # tourne ; la pièce passe de 18 à 20 °C entre 20:28 et 21:03.
+        def temperature(minute):
+            debut, fin = 20 * 60 + 28, 21 * 60 + 3
+            return 18 + 2 * min(max(minute - debut, 0), fin - debut) / (fin - debut)
+        for pas in (0.1, 1.0):
+            with self.subTest(capteur=pas):
+                anomalies = self.soiree_poele_eteint(temperature, pas)
+                self.assertEqual(len(anomalies), 1)
+                self.assertLessEqual(anomalies[0][2], ga.horodatage('2026-12-25 20:50:00', '+01:00'))
+                self.assertIn('arrêt à', anomalies[0][3])
+
+    def test_rechauffement_lent_poele_eteint(self):
+        # +0.3 °C/h seulement (jamais 0.5 °C en 45 min), mais sans arrêt : +1 °C au bout de 3 h 20
+        anomalies = self.soiree_poele_eteint(lambda minute: 18 + 0.3 * max(minute - (18 * 60 + 44), 0) / 60)
+        self.assertEqual(len(anomalies), 1)
+        self.assertGreater(anomalies[0][2], ga.horodatage('2026-12-25 21:50:00', '+01:00'))
+        self.assertLess(anomalies[0][2], ga.horodatage('2026-12-25 22:20:00', '+01:00'))
+        self.reglages['hausse_poele_eteint']['hausse_totale'] = 0
+        self.assertEqual(self.soiree_poele_eteint(lambda minute: 18 + 0.3 * max(minute - (18 * 60 + 44), 0) / 60), [])
+
+    def test_refroidissement_normal(self):
+        # Poêle vraiment éteint : la pièce refroidit, avec du bruit de mesure
+        import random
+        rng = random.Random(3)
+        self.assertEqual(self.soiree_poele_eteint(lambda minute: 21 - 0.5 * (minute - 17 * 60) / 60
+                                                  + rng.uniform(-0.15, 0.15)), [])
+
     def test_journal_silencieux(self):
         lignes = []
         for k in range(12):

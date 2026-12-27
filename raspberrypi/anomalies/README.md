@@ -49,7 +49,7 @@ s'écriraient en LogQL).
 
 | Règle | Gravité | Quand |
 |---|---|---|
-| `hausse_poele_eteint` | alerte | La température monte de `seuil` (0,5 °C) en `fenetre` (45 min) alors que le poêle est éteint depuis plus de `delai_apres_arret` (60 min : un poêle à granulés chauffe encore après l'arrêt). Poêle resté allumé (appui non pris en compte, contact collé, état supposé faux), ou autre source de chaleur |
+| `hausse_poele_eteint` | alerte | La pièce se réchauffe alors que le poêle est éteint (pour le Pi), passé `delai_apres_arret` (60 min : un poêle à granulés chauffe encore après l'arrêt). Deux déclencheurs : hausse rapide de `seuil` (0,5 °C) en `fenetre` (45 min), ou hausse lente de `hausse_totale` (1 °C) depuis le point le plus bas de l'arrêt, quelle que soit la durée. Peu importe que le thermostat soit en marche ou sur Arrêt. Poêle resté allumé (appui non pris en compte, contact collé, état supposé faux), ou autre source de chaleur |
 | `pas_de_hausse_poele_allume` | alerte | `delai` (45 min) après l'allumage, la température n'a pas monté de `seuil` (0,3 °C) |
 | `pente_inhabituelle` | attention | **Analyse statistique** : la vitesse de variation (°C/h, sur 30 min) est très éloignée de l'habitude pour cet état du poêle. L'habitude est apprise sur les 30 derniers jours (médiane et écart absolu médian, insensibles aux valeurs extrêmes). Repère aussi une fenêtre ouverte ou un poêle qui s'éteint en cours de chauffe |
 | `mesure_aberrante` | attention | Saut de 3 °C ou plus entre deux mesures proches : capteur défaillant |
@@ -58,9 +58,15 @@ s'écriraient en LogQL).
 | `i2c_instable` | attention | 5 commandes I2C perdues ou plus en 10 min. Les échecs rattrapés par une nouvelle tentative (`envoyé à la tentative 2/3`) restent dans le journal mais ne comptent pas |
 | `alerte_plugin` | alerte | Lignes `ALERTE` du plugin (contrôle `stoveCheck`, arrêt brutal précédent) |
 
+Le contrôle `stoveCheck` du plugin et ce détecteur se complètent après un arrêt : le plugin
+compare une seule fois la température `stoveCheck` minutes (30) après l'arrêt à celle de
+l'arrêt, ce qui couvre la première demi-heure, pendant l'inertie que le détecteur ignore. Le
+détecteur surveille ensuite toute la période d'arrêt, même des heures plus tard (poêle qui
+repart ou n'avait pas pris l'appui).
+
 Les mesures sont lissées (médiane des 3 dernières) pour qu'un capteur qui hésite entre
 deux valeurs ne déclenche rien. Avec un **DHT11** (précis au degré), mettre
-`seuil = 1.5` dans `[hausse_poele_eteint]`. La règle statistique tient compte du pas du
+`seuil = 1.5` et `hausse_totale = 2` dans `[hausse_poele_eteint]`. La règle statistique tient compte du pas du
 capteur toute seule.
 
 Le journal doit contenir les températures : laisser `journal.temperatureInterval` du

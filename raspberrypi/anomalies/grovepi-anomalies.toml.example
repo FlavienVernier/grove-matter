@@ -20,7 +20,9 @@ commande_notification = ""
 actif = true
 delai_apres_arret = 60     # min : le poêle chauffe encore un moment après l'arrêt
 fenetre = 45               # min : hausse mesurée sur cette durée
-seuil = 0.5                # °C (mettre 1.5 avec un DHT11, précis au degré)
+seuil = 0.5                # °C de hausse en `fenetre` (mettre 1.5 avec un DHT11, précis au degré)
+hausse_totale = 1.0        # °C de hausse lente depuis le plus bas de l'arrêt, quelle que soit la
+                           # durée (mettre 2 avec un DHT11 ; 0 = pas de contrôle)
 
 # Le poêle est allumé mais la température ne monte pas.
 [pas_de_hausse_poele_allume]
