@@ -97,8 +97,10 @@ Apparaissent alors :
 - **Chauffage humidité** : l'humidité du DHT ;
 - **Écran** : le rétroéclairage, comme une ampoule couleur ;
 - **Chauffage resynchro** (mode `push` seulement) : une prise qui, une fois activée, inverse l'état
-  supposé du poêle, puis se remet sur arrêt. Thermostat sur *Arrêt*, aucun appui n'est envoyé au
-  poêle ; pour éteindre un poêle resté allumé, passer sur *Chauffage* puis sur *Arrêt*.
+  supposé du poêle, puis se remet sur arrêt. Si le thermostat était
+  sur *Arrêt* et que le poêle est désormais supposé allumé, le thermostat passe sur *Chauffage*, sans
+  appui : le remettre sur *Arrêt* dans les 10 minutes éteint le poêle. Sinon il revient seul sur
+  *Arrêt*, sans appui.
 
 Pour réinitialiser l'appairage, téléverser l'exemple *Matter → matter_decommission*.
 

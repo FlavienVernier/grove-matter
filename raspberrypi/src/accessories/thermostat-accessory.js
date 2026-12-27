@@ -28,8 +28,11 @@
  * plugin remembers the state it assumes (kept across restarts), and a
  * "resync" switch in Apple Home inverts that assumed state when it no
  * longer matches the heater (someone pressed its button by hand...). It
- * corrects the plugin, not the heater: while the thermostat is off, nothing
- * is pressed until it is switched on again.
+ * corrects the plugin, not the heater. When a heater believed off turns out
+ * to be on while the thermostat is off, the thermostat goes to Heat, so that
+ * switching it off stops the heater. Until then nothing is pressed, and
+ * without an answer within RESYNC_WAIT_MS it goes back to Off: a resync made
+ * by mistake must not let a later "off" light a heater that is really off.
  *
  * Blinking: ledOn blinks for minOnTime after a start, ledOff for minOffTime
  * after a stop, so a blinking LED means that the temperature cannot switch
@@ -45,6 +48,8 @@
 
 /** The LEDs blink 1 s on, 1 s off. */
 export const BLINK_MS = 1000;
+/** Heat mode set by a resync: back to Off after this time without any request. */
+export const RESYNC_WAIT_MS = 10 * 60_000;
 
 export class ThermostatAccessory {
   /** Called after each change, set by the platform (LCD). */
@@ -54,6 +59,7 @@ export class ThermostatAccessory {
   reading = null;
   #busy = Promise.resolve();
   #resyncTimer = null;
+  #resyncWaitTimer = null;
   #waitTimer = null;
   #waitUntil = 0;
   #temperatureTimer = null;
@@ -95,8 +101,11 @@ export class ThermostatAccessory {
     this.push = entry.heaterMode === 'push';
     // Push mode: the state the heater is assumed to be in.
     this.heating = this.push && saved.heating === true;
-    // Resynced while the thermostat is off: no press until it is switched on.
+    // Resynced while the thermostat was off: no press until the next request.
     this.resynced = this.push && saved.resynced === true;
+    if (this.resynced) {
+      this.on = false; // restarted while waiting for that request
+    }
     // When the heater last started or stopped (ms since epoch, 0 = unknown).
     this.since = Number.isFinite(saved.since) && saved.since <= Date.now() ? saved.since : 0;
     this.target = Number.isFinite(saved.target)
@@ -235,7 +244,7 @@ export class ThermostatAccessory {
 
   /** Decide whether to heat, and switch the relay if needed. */
   async #regulate(force = false) {
-    if (this.resynced && !this.on) {
+    if (this.resynced) {
       return;
     }
     let heating = this.heating;
@@ -432,10 +441,10 @@ export class ThermostatAccessory {
 
   /**
    * Push mode: the heater is not in the state we assume. Invert the
-   * assumed state without pressing its button. While the thermostat is off
-   * that is all: the heater is not pressed to match it, which would light a
-   * heater that is really off. While it is on, it goes on regulating from
-   * the corrected state.
+   * assumed state without pressing its button. If the thermostat is off and
+   * the heater now assumed on, the thermostat goes to Heat and waits for a
+   * request (see the top of this file). If the thermostat was already on, it
+   * goes on regulating from the corrected state.
    */
   resync(source = 'programme') {
     clearTimeout(this.#resyncTimer);
@@ -445,7 +454,15 @@ export class ThermostatAccessory {
     }, 1000);
     return this.#serial(async () => {
       this.heating = !this.heating;
-      this.resynced = !this.on;
+      const wasOff = !this.on || this.resynced;
+      // Also undoes a previous resync: assumed off again, thermostat off.
+      this.resynced = wasOff && this.heating;
+      this.on = !wasOff || this.heating;
+      clearTimeout(this.#resyncWaitTimer);
+      if (this.resynced) {
+        this.#resyncWaitTimer = setTimeout(() => this.#resyncExpired(), RESYNC_WAIT_MS);
+        this.#resyncWaitTimer.unref?.();
+      }
       // We do not know when the heater really changed: no minimum time applies.
       this.since = 0;
       this.#check = null;
@@ -453,9 +470,26 @@ export class ThermostatAccessory {
       this.#save();
       this.#journal('request', `resynchro (${source}) : le chauffage ne correspondait pas à l'état supposé, `
         + `il est maintenant supposé ${this.heating ? 'en marche' : 'à l\'arrêt'}.`
-        + `${this.on ? '' : ' Thermostat à l\'arrêt : aucun appui sur le bouton du chauffage.'}`);
+        + `${this.resynced ? ' Thermostat passé sur MARCHE, sans appui : le mettre sur ARRÊT dans les '
+          + `${RESYNC_WAIT_MS / 60_000} min arrête le chauffage.` : ''}`);
       this.log.warn(`${this.entry.name}: heater now assumed ${this.heating ? 'on' : 'off'} (resync).`);
+      await this.#showLeds();
       await this.#regulate();
+    })
+      .catch((error) => this.#error(error))
+      .finally(() => this.#push());
+  }
+
+  /** No request since the resync: the thermostat goes back to Off, without a press. */
+  #resyncExpired() {
+    this.#serial(async () => {
+      if (!this.resynced || !this.on) {
+        return;
+      }
+      this.on = false;
+      this.#save();
+      this.#journal('decision', `resynchro sans suite depuis ${RESYNC_WAIT_MS / 60_000} min : thermostat remis à l'arrêt, sans appui.`);
+      await this.#showLeds();
     })
       .catch((error) => this.#error(error))
       .finally(() => this.#push());
@@ -477,10 +511,10 @@ export class ThermostatAccessory {
     try {
       await this.#serial(async () => {
         this.#journal('request', `thermostat ${on ? 'MARCHE' : 'ARRÊT'} demandé (${source}).`);
-        this.on = on;
-        if (on) {
-          this.resynced = false;
+        if (on || this.on) {
+          this.resynced = false; // "off" again while already off presses nothing
         }
+        this.on = on;
         this.#save();
         this.log.info(`${this.entry.name}: thermostat ${on ? 'on' : 'off'}`);
         await this.#showLeds({ force: true });
@@ -502,6 +536,9 @@ export class ThermostatAccessory {
       await this.#serial(async () => {
         this.#journal('request', `consigne ${this.target} -> ${target} °C (${source}).`);
         this.target = target;
+        if (this.on) {
+          this.resynced = false;
+        }
         this.#save();
         await this.#regulate();
       });
@@ -544,6 +581,7 @@ export class ThermostatAccessory {
 
   dispose() {
     clearTimeout(this.#resyncTimer);
+    clearTimeout(this.#resyncWaitTimer);
     clearTimeout(this.#waitTimer);
     clearTimeout(this.#checkTimer);
     clearInterval(this.#temperatureTimer);

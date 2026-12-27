@@ -151,22 +151,42 @@ static void testStove()
   CHECK(heating && !held && presses == 1 && !matterResync.on);
 }
 
-// Resync while the thermostat is off: only the assumed state changes.
+static void tapResync()
+{
+  matterResync.on = true;
+  run(3);
+}
+
+// Resync while the thermostat is off: it goes to Heat, without a press.
 static void testResyncWhileOff()
 {
-  sim::temperature = 14;
+  sim::temperature = 25;                                   // too warm: still no press
   boot(STOVE);
   run(5);
-  matterResync.on = true;
+  tapResync();
   run(60);
-  CHECK(heating && resynced && presses == 0);
-  boot(STOVE, true);                                       // kept across a restart
-  run(60);
-  CHECK(heating && presses == 0);
-  matterThermostat.mode = MatterThermostat::HEAT;
-  run(5);
-  CHECK(heating && !resynced && presses == 0);             // already heating
+  CHECK(heating && thermostatOn && matterThermostat.mode == MatterThermostat::HEAT && presses == 0);
   matterThermostat.mode = MatterThermostat::OFF;
+  run(5);
+  CHECK(!heating && !resynced && presses == 1);
+
+  boot(STOVE);                                             // a second resync undoes the first
+  run(5);
+  tapResync();
+  tapResync();
+  CHECK(!heating && !thermostatOn && !resynced && presses == 0);
+
+  tapResync();                                             // no answer: back to Off
+  run(11 * 60);
+  CHECK(heating && !thermostatOn && matterThermostat.mode == MatterThermostat::OFF && presses == 0);
+
+  boot(STOVE);                                             // restart while waiting
+  run(5);
+  tapResync();
+  boot(STOVE, true);
+  run(60);
+  CHECK(heating && !thermostatOn && presses == 0);
+  matterThermostat.mode = MatterThermostat::HEAT;          // a request: regulates again
   run(5);
   CHECK(!heating && presses == 1);
 }

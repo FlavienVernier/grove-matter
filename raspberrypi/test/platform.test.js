@@ -437,28 +437,67 @@ describe('GrovePiPlatform', () => {
       assert.equal(resync.getCharacteristic(Characteristic.On).value, false);
     });
 
-    it('never presses after a resync while the thermostat is off', async () => {
+    it('goes to Heat after a resync while off, so that Off stops the heater', async () => {
+      const { ctx, fake, thermostat, resync, relay } = await setup();
+      await resync.getCharacteristic(Characteristic.On).handleSetRequest(true);
+      await new Promise(setImmediate);
+      assert.equal(thermostat.getCharacteristic(H).value, H.HEAT);
+      assert.equal(thermostat.getCharacteristic(C).value, C.HEAT, 'assumed on');
+      // Too warm: still no press before a request.
+      fake.dht.set(7, { temperature: 25, humidity: 50 });
+      await ctx.platform.controller.poll({ force: true });
+      await new Promise(setImmediate);
+      assert.deepEqual(relay(), [0]);
+      await thermostat.getCharacteristic(H).handleSetRequest(H.OFF);
+      assert.deepEqual(relay(), [0, 1, 0]);
+      assert.equal(thermostat.getCharacteristic(C).value, C.OFF);
+    });
+
+    it('undoes a resync with a second one, without pressing', async () => {
+      const { thermostat, resync, relay } = await setup();
+      for (let i = 0; i < 2; i++) {
+        await resync.getCharacteristic(Characteristic.On).handleSetRequest(true);
+        await new Promise(setImmediate);
+      }
+      assert.equal(thermostat.getCharacteristic(H).value, H.OFF);
+      assert.equal(thermostat.getCharacteristic(C).value, C.OFF);
+      assert.deepEqual(relay(), [0]);
+    });
+
+    it('regulates normally once the target is changed after a resync', async () => {
+      const { thermostat, resync, relay } = await setup();
+      await resync.getCharacteristic(Characteristic.On).handleSetRequest(true);
+      await new Promise(setImmediate);
+      await thermostat.getCharacteristic(Characteristic.TargetTemperature).handleSetRequest(16);
+      assert.deepEqual(relay(), [0, 1, 0], '18 > 16.5: stopped');
+      assert.equal(thermostat.getCharacteristic(H).value, H.HEAT);
+    });
+
+    it('forgets a resync without an answer: a later Off does not press', async () => {
+      mock.timers.enable({ apis: ['setTimeout'] });
       const first = await setup();
       await first.resync.getCharacteristic(Characteristic.On).handleSetRequest(true);
       await new Promise(setImmediate);
-      assert.equal(first.thermostat.getCharacteristic(C).value, C.HEAT, 'assumed on');
-      // Neither a new reading, a target nor "off" again (evening automation) presses.
-      first.fake.dht.set(7, { temperature: 21, humidity: 50 });
-      await first.ctx.platform.controller.poll({ force: true });
-      await first.thermostat.getCharacteristic(Characteristic.TargetTemperature).handleSetRequest(19);
-      await first.thermostat.getCharacteristic(H).handleSetRequest(H.OFF);
+      mock.timers.tick(10 * 60_000);
       await new Promise(setImmediate);
+      assert.equal(first.thermostat.getCharacteristic(H).value, H.OFF);
+      await first.thermostat.getCharacteristic(H).handleSetRequest(H.OFF); // evening automation
       assert.deepEqual(first.relay(), [0]);
       await first.ctx.platform.shutdown();
 
-      // Nor a restart. On then off stops the heater, with one press.
       const second = await setup({ cached: first.ctx.api.registered });
-      assert.deepEqual(second.relay(), [0]);
-      await second.thermostat.getCharacteristic(H).handleSetRequest(H.HEAT);
-      assert.deepEqual(second.relay(), [0], '18 < 18.5: already heating');
       await second.thermostat.getCharacteristic(H).handleSetRequest(H.OFF);
-      assert.deepEqual(second.relay(), [0, 1, 0]);
-      assert.equal(second.thermostat.getCharacteristic(C).value, C.OFF);
+      assert.deepEqual(second.relay(), [0]);
+    });
+
+    it('goes back to Off when restarted just after a resync', async () => {
+      const first = await setup();
+      await first.resync.getCharacteristic(Characteristic.On).handleSetRequest(true);
+      await new Promise(setImmediate);
+      await first.ctx.platform.shutdown();
+      const second = await setup({ cached: first.ctx.api.registered });
+      assert.equal(second.thermostat.getCharacteristic(H).value, H.OFF);
+      assert.deepEqual(second.relay(), [0]);
     });
 
     it('shows as a thermostat, with a resync switch that keeps its own name', async () => {

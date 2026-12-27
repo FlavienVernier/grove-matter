@@ -50,7 +50,9 @@ float target = 20;
 bool heating = false;        // relay closed (onoff) or assumed heater state (push)
 uint32_t heatingSince = 0;   // millis() of the last heater change
 bool held = false;           // a minimum run or rest time is running (LED blinking)
-bool resynced = false;       // resynced while off: no press until the thermostat is switched on
+bool resynced = false;       // resynced while off: no press until the next request
+uint32_t resyncedAt = 0;
+const uint32_t RESYNC_WAIT_MS = 10 * 60000UL;  // then back to Off without a press
 uint32_t waitMs = 0;         // > 0 while a minimum time holds the heater
 
 bool sensorKnown = false;     // false until the first reading (or 3 failures)
@@ -99,6 +101,7 @@ void loadState()
     heating = settings.push && s.heating;
     held = s.held;
     resynced = settings.push && s.resynced;
+    if (resynced) thermostatOn = false;  // restarted while waiting for a request
     target = clampTarget(s.target10 / 10.0f);
   }
   lastSaved = s;
@@ -193,7 +196,13 @@ void regulate()
   if (pulsing || !sensorKnown) {
     return;                        // one press at a time; nothing before the first reading
   }
-  if (resynced && !thermostatOn) {
+  if (resynced) {
+    if (thermostatOn && millis() - resyncedAt >= RESYNC_WAIT_MS) {
+      thermostatOn = false;
+      saveState();
+      setLeds();
+      Serial.println("No request since the resync: thermostat off, nothing pressed");
+    }
     return;
   }
   bool wanted = heating;
@@ -230,7 +239,7 @@ void setThermostatOn(bool on)
     return;
   }
   thermostatOn = on;
-  if (on) resynced = false;
+  resynced = false;
   Serial.printf("Thermostat %s\n", on ? "on" : "off");
   saveState();
   setLeds();
@@ -238,12 +247,18 @@ void setThermostatOn(bool on)
 }
 
 // The heater is not in the state we assume: invert it without pressing.
-// While the thermostat is off that is all: pressing "to stop" would light a
-// heater that is really off. While it is on, it regulates from the new state.
+// If the thermostat is off and the heater now assumed on, it goes to Heat, so
+// that switching it off stops the heater. Nothing is pressed until a request;
+// without one it goes back to Off, so that a resync made by mistake does not
+// let a later "off" light a heater that is really off. A second resync undoes
+// the first. If the thermostat was already on, it regulates from the new state.
 void resync()
 {
   heating = !heating;
-  resynced = !thermostatOn;
+  bool wasOff = !thermostatOn || resynced;
+  resynced = wasOff && heating;
+  thermostatOn = !wasOff || heating;
+  resyncedAt = millis();
   held = false;                    // unknown start: no minimum time applies
   check.pending = false;
   saveState();
@@ -399,6 +414,7 @@ void pollMatter()
   if (setpoint != lastSetpoint) {
     lastSetpoint = setpoint;
     target = clampTarget(setpoint / 100.0f);
+    if (thermostatOn) resynced = false;
     Serial.printf("Target %.1f C\n", target);
     saveState();
     regulate();

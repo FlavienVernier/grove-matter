@@ -277,9 +277,11 @@ supposé ne correspond plus à la réalité. Pour corriger, un interrupteur « *
 apparaît dans l'app Maison avec le thermostat : l'activer corrige l'état retenu par le
 plugin, pas le chauffage :
 
-- thermostat à l'arrêt : aucun appui, ni sur le moment ni plus tard, tant que le thermostat n'est
-  pas remis en marche. Pour éteindre un chauffage resté allumé, faire la resynchro, puis passer le
-  thermostat sur *Chauffer* et de nouveau sur *Arrêt* ;
+- thermostat à l'arrêt, chauffage en réalité allumé : le thermostat passe sur *Chauffer*, sans aucun
+  appui. Le remettre sur *Arrêt* éteint le chauffage ; changer la consigne le laisse réguler. Sans
+  demande dans les 10 minutes, il revient seul sur *Arrêt*, sans appui : une resynchro activée par
+  erreur ne peut donc pas faire allumer le chauffage par un arrêt programmé plus tard. Une seconde
+  resynchro annule la première ;
 - thermostat en marche : il continue à réguler à partir de l'état corrigé, et appuie donc si le
   chauffage doit changer.
 
